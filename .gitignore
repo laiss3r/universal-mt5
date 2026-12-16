@@ -1,0 +1,46 @@
+# --- Universal MT5 repository ignores ---
+# Secrets & local configuration
+.env
+*.keystore
+*.jks
+keystore.properties
+local.properties
+secrets/
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.sqlite3
+
+# Android / Gradle
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+.cxx/
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx
+navigation.editorgraph
+*.hprof
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Artifacts are produced by CI into dist/ (release workflow uploads them); local builds keep them out of git.
+dist/

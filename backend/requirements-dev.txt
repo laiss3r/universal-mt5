@@ -1,0 +1,10 @@
+# Development / test dependencies
+-r requirements.txt
+pytest==9.2.0
+pytest-asyncio==1.5.0
+ruff==0.17.7
+fakeredis[lua]==2.41.0
+httpx-ws==0.10.0
+# Embedded PostgreSQL 16 for integration tests without a system install (Linux/macOS x86_64).
+# CI uses a postgres service container instead; pgserver is optional locally.
+pgserver==0.1.4; sys_platform == "linux"

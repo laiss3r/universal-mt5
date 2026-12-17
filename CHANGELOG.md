@@ -2,7 +2,7 @@
 
 All notable changes to Universal MT5 are documented here. Versions follow semantic versioning.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-17
 
 ### Added
 - **PyTrader broker bridge.** Integrated the popular
@@ -79,5 +79,6 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 - GitHub Actions: CI (backend tests on PostgreSQL, Android tests/lint/APK, EA compile on Windows,
   configuration validation) and release-on-tag with signed APK/AAB, EA artifact and checksums.
 
+[1.2.0]: https://github.com/laiss3r/universal-mt5/releases/tag/v1.2.0
 [1.1.0]: https://github.com/laiss3r/universal-mt5/releases/tag/v1.1.0
 [1.0.0]: https://github.com/laiss3r/universal-mt5/releases/tag/v1.0.0

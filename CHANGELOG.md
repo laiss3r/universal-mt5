@@ -5,6 +5,12 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 ## [Unreleased]
 
 ### Added
+- **MT5-style broker directory & login.** A "Find broker" screen searches a registry of real MT5
+  brokerage companies (legal names, brand, official trade servers) with the same look as the MT5
+  app — search field, broker list with logos, regulated-broker disclaimer, and "Can't find your
+  broker?" manual fallback. Selecting a broker opens an MT5-style **login screen** (open demo/real
+  account, Type, Login, Password, **server dropdown with the broker's official servers**, save
+  password). The demo/real account type is inferred from the chosen server.
 - **MT5 terminal experience.** New **Chart** screen (candlesticks, M1–D1 timeframe switch, live
   Bid/Ask/Spread header) and an MT5-style **Quotes** market watch (live Bid/Ask/Spread + daily
   change), both fed by the live EA↔broker connection. Tap any quote to open its chart.

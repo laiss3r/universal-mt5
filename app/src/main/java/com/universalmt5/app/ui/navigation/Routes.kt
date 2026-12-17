@@ -18,6 +18,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val QUOTES = "quotes"
     const val CHART = "chart/{symbol}"
+    const val FIND_BROKER = "find-broker"
+    const val BROKER_LOGIN = "broker-login/{brokerId}"
 
     fun accountDetail(id: String) = "accounts/$id"
     fun accountForm(editId: String? = null) = if (editId == null) "accounts-form" else "accounts-form?editId=$editId"
@@ -26,4 +28,5 @@ object Routes {
         "strategies-form?strategyId=${strategyId ?: ""}&accountId=${accountId ?: ""}"
     fun strategyDetail(id: String) = "strategies/$id"
     fun chart(symbol: String) = "chart/$symbol"
+    fun brokerLogin(brokerId: String) = "broker-login/$brokerId"
 }

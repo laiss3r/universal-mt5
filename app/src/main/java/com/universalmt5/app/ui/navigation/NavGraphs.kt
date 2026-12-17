@@ -39,6 +39,8 @@ import com.universalmt5.app.ui.accounts.AccountFormScreen
 import com.universalmt5.app.ui.accounts.AccountsScreen
 import com.universalmt5.app.ui.ai.AiScreen
 import com.universalmt5.app.ui.chart.ChartScreen
+import com.universalmt5.app.ui.connect.BrokerLoginScreen
+import com.universalmt5.app.ui.connect.FindBrokerScreen
 import com.universalmt5.app.ui.dashboard.DashboardScreen
 import com.universalmt5.app.ui.risk.RiskScreen
 import com.universalmt5.app.ui.quotes.QuotesScreen
@@ -130,6 +132,10 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
             }
             composable(Routes.AI) { AiScreen(container, user, nav) }
             composable(Routes.QUOTES) { QuotesScreen(container, nav) }
+            composable(Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
+            composable(Routes.BROKER_LOGIN, arguments = listOf(navArgument("brokerId") { type = NavType.StringType })) { entry ->
+                BrokerLoginScreen(container, nav, entry.arguments?.getString("brokerId").orEmpty())
+            }
             composable(Routes.CHART, arguments = listOf(navArgument("symbol") { type = NavType.StringType })) { entry ->
                 ChartScreen(container, nav, entry.arguments?.getString("symbol").orEmpty())
             }

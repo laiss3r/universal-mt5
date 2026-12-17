@@ -91,7 +91,7 @@ fun AccountsScreen(container: AppContainer, nav: NavController) {
         containerColor = UmtColors.Background,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { nav.navigate(Routes.accountForm()) },
+                onClick = { nav.navigate(Routes.FIND_BROKER) },
                 containerColor = UmtColors.Brand,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(16.dp),
@@ -119,7 +119,7 @@ fun AccountsScreen(container: AppContainer, nav: NavController) {
                         title = "No accounts yet",
                         message = "Connect an MT5 account to get started. Your login stays on this device.",
                         actionLabel = "Connect account",
-                        onAction = { nav.navigate(Routes.accountForm()) },
+                        onAction = { nav.navigate(Routes.FIND_BROKER) },
                     )
                 }
             }

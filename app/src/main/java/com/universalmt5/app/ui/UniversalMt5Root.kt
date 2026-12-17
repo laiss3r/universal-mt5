@@ -16,11 +16,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import com.universalmt5.app.data.model.UserOut
 import com.universalmt5.app.data.remote.SessionEvent
 import com.universalmt5.app.di.AppContainer
 import com.universalmt5.app.ui.accounts.AccountFormScreen
+import com.universalmt5.app.ui.connect.BrokerLoginScreen
+import com.universalmt5.app.ui.connect.FindBrokerScreen
 import com.universalmt5.app.ui.navigation.MainNavHost
 import com.universalmt5.app.ui.theme.UmtColors
 
@@ -74,13 +78,22 @@ private fun com.universalmt5.app.data.local.LocalAccount.toUserShim(): UserOut =
     active_account_id = accountId,
 )
 
-/** First-run: connect an MT5 account (stored locally). No cloud account is created. */
+/**
+ * First-run: the MT5-style connect flow — find a broker in the registry, then log in on the broker
+ * login screen (or enter a broker manually). Credentials are stored on-device; no cloud account.
+ */
 @Composable
 private fun FirstRunConnect(container: AppContainer) {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = "connect") {
-        composable("connect") {
-            AccountFormScreen(container, nav, editId = null)
-        }
+    NavHost(navController = nav, startDestination = com.universalmt5.app.ui.navigation.Routes.FIND_BROKER) {
+        composable(com.universalmt5.app.ui.navigation.Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
+        composable(
+            com.universalmt5.app.ui.navigation.Routes.BROKER_LOGIN,
+            arguments = listOf(navArgument("brokerId") { type = NavType.StringType }),
+        ) { entry -> BrokerLoginScreen(container, nav, entry.arguments?.getString("brokerId").orEmpty()) }
+        composable(
+            com.universalmt5.app.ui.navigation.Routes.ACCOUNT_FORM,
+            arguments = listOf(navArgument("editId") { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { AccountFormScreen(container, nav, editId = it.arguments?.getString("editId")) }
     }
 }

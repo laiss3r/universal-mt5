@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="umt_background">#FF0B0F17</color>
+    <color name="umt_surface">#FF121826</color>
+    <color name="umt_accent">#FF7C5CFF</color>
+    <color name="ic_launcher_background">#FF0B0F17</color>
+</resources>

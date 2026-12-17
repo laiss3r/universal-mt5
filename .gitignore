@@ -44,3 +44,4 @@ Thumbs.db
 
 # Artifacts are produced by CI into dist/ (release workflow uploads them); local builds keep them out of git.
 dist/
+local-release.jks

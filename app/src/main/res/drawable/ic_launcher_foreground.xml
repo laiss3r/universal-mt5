@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher mark: an ascending candlestick / equity curve on a dark tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M30,66 h8 v-14 h-8 z M30,52 h8 v-6 h-8 z" />
+    <path
+        android:fillColor="#FF7C5CFF"
+        android:pathData="M46,58 h8 v-20 h-8 z M46,38 h8 v-6 h-8 z" />
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M62,50 h8 v-16 h-8 z M62,34 h8 v-8 h-8 z" />
+    <path
+        android:pathData="M26,74 L40,62 L54,66 L70,48 L84,40"
+        android:strokeColor="#FFE5E7EB"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
+</vector>

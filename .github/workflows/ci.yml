@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  config-validation:
+    name: Configuration validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate release configuration
+        run: |
+          python scripts/validate_config.py
+          python -m compileall -q backend/app
+      - name: EA protocol cross-check
+        run: python scripts/validate_config.py --ea-protocol
+
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: universal_mt5
+          POSTGRES_PASSWORD: universal_mt5
+          POSTGRES_DB: universal_mt5
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://universal_mt5:universal_mt5@localhost:5432/universal_mt5
+      TEST_DATABASE_URL: postgresql+asyncpg://universal_mt5:universal_mt5@localhost:5432/universal_mt5
+      JWT_SECRET: ci-only-secret-not-used-in-production-1234567890
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Lint
+        working-directory: backend
+        run: python -m ruff check app tests
+      - name: Tests (PostgreSQL)
+        working-directory: backend
+        run: python -m pytest -p no:warnings
+      - name: Migrations apply cleanly
+        working-directory: backend
+        run: |
+          python -m alembic upgrade head
+          python -m alembic check
+
+  android-tests:
+    name: Android build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Lint
+        run: ./gradlew :app:lintDebug --stacktrace
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  mql5-compile:
+    name: MQL5 Expert Advisor compile
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MetaTrader 5 (for MetaEditor)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile mt5setup.exe
+          Start-Process -FilePath ".\mt5setup.exe" -ArgumentList "/auto" -Wait
+      - name: Compile EA with MetaEditor
+        shell: pwsh
+        run: |
+          $editor = Get-ChildItem -Path "$env:ProgramFiles" -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $editor) { $editor = Get-ChildItem -Path "${env:ProgramFiles(x86)}" -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $editor) { Write-Error "MetaEditor not found"; exit 1 }
+          & $editor.FullName /compile:"$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.mq5" /inc:"$env:GITHUB_WORKSPACE\ea" /log:"$env:GITHUB_WORKSPACE\ea\compile.log"
+          Get-Content "$env:GITHUB_WORKSPACE\ea\compile.log"
+          if (Test-Path "$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.ex5") { Write-Host "EA compiled successfully"; exit 0 } else { Write-Error "EA compilation failed"; exit 1 }
+      - name: Upload EA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-mt5-ea
+          path: |
+            ea/UniversalMT5EA.ex5
+            ea/UniversalMT5EA.mq5
+            ea/*.mqh
+          if-no-files-found: error

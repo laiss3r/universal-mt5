@@ -71,7 +71,9 @@ class BackendClient:
         return self.http.get(f"{self.cfg.backend}{path}", headers=self._headers())
 
     def post(self, path: str, payload: dict[str, Any]) -> Any:
-        return self.http.post(f"{self.cfg.backend}{path}", json=payload, headers=self._headers())
+        return self.http.post(
+            f"{self.cfg.backend}{path}", json=payload, headers=self._headers()
+        )
 
     def ensure_auth(self, response: Any) -> bool:
         if getattr(response, "status_code", None) == 401:
@@ -160,9 +162,17 @@ class Mt5Bridge:
         action = cmd.get("action")
         result: dict[str, Any]
         if action == "open" and not self._risk_allows_open():
-            result = {"status": "rejected", "retcode": "RISK_LIMIT", "message": "client-side risk limit"}
+            result = {
+                "status": "rejected",
+                "retcode": "RISK_LIMIT",
+                "message": "client-side risk limit",
+            }
         elif self.cfg.dry_run:
-            result = {"status": "rejected", "retcode": "DRY_RUN", "message": "dry-run mode: no trading"}
+            result = {
+                "status": "rejected",
+                "retcode": "DRY_RUN",
+                "message": "dry-run mode: no trading",
+            }
         else:
             result = self._execute_live(cmd)
         self.report(cmd["id"], result)
@@ -174,7 +184,11 @@ class Mt5Bridge:
         if account["open_positions"] >= self.cfg.max_positions:
             return False
         if self.day_start_balance > 0:
-            daily_loss = (self.day_start_balance - account["equity"]) / self.day_start_balance * 100.0
+            daily_loss = (
+                (self.day_start_balance - account["equity"])
+                / self.day_start_balance
+                * 100.0
+            )
             if daily_loss >= self.cfg.max_daily_loss_pct and daily_loss > 0:
                 return False
         if self.peak_equity > 0:
@@ -211,7 +225,8 @@ class Mt5Bridge:
             request = {
                 "action": mt5.TRADE_ACTION_DEAL,
                 "symbol": cmd.get("symbol", ""),
-                "volume": cmd.get("volume") or self._position_volume(int(cmd.get("position_ticket", 0))),
+                "volume": cmd.get("volume")
+                or self._position_volume(int(cmd.get("position_ticket", 0))),
                 "type": mt5.ORDER_TYPE_SELL,
                 "position": int(cmd.get("position_ticket", 0)),
                 "deviation": 20,
@@ -229,10 +244,18 @@ class Mt5Bridge:
             }
             result = mt5.order_send(request)
         else:
-            return {"status": "error", "retcode": "UNKNOWN_ACTION", "message": str(action)}
+            return {
+                "status": "error",
+                "retcode": "UNKNOWN_ACTION",
+                "message": str(action),
+            }
 
         if result is None:
-            return {"status": "error", "retcode": "NULL_RESULT", "message": "order_send returned None"}
+            return {
+                "status": "error",
+                "retcode": "NULL_RESULT",
+                "message": "order_send returned None",
+            }
         retcode = int(getattr(result, "retcode", 0))
         ok = retcode in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_PLACED)
         return {
@@ -261,7 +284,10 @@ class Mt5Bridge:
     def sync_positions(self) -> None:
         positions = []
         for pos in self.mt5.positions_get() or ():
-            if not self.cfg.manage_all and int(getattr(pos, "magic", 0)) != self.cfg.magic:
+            if (
+                not self.cfg.manage_all
+                and int(getattr(pos, "magic", 0)) != self.cfg.magic
+            ):
                 continue
             positions.append(
                 {
@@ -278,10 +304,14 @@ class Mt5Bridge:
                     "commission": 0.0,
                     "magic": int(getattr(pos, "magic", 0)),
                     "comment": str(getattr(pos, "comment", "")),
-                    "opened_at": datetime.fromtimestamp(int(getattr(pos, "time", 0)), tz=UTC).isoformat(),
+                    "opened_at": datetime.fromtimestamp(
+                        int(getattr(pos, "time", 0)), tz=UTC
+                    ).isoformat(),
                 }
             )
-        r = self.client.post("/api/v1/ea/positions", {"positions": positions, "full": True})
+        r = self.client.post(
+            "/api/v1/ea/positions", {"positions": positions, "full": True}
+        )
         self.client.ensure_auth(r)
 
     def sync_deals(self) -> None:
@@ -291,7 +321,10 @@ class Mt5Bridge:
         deals = self.mt5.history_deals_get(since, datetime.now(UTC)) or ()
         payload = []
         for deal in deals:
-            if not self.cfg.manage_all and int(getattr(deal, "magic", 0)) != self.cfg.magic:
+            if (
+                not self.cfg.manage_all
+                and int(getattr(deal, "magic", 0)) != self.cfg.magic
+            ):
                 continue
             entry = int(getattr(deal, "entry", 0))
             payload.append(
@@ -310,7 +343,9 @@ class Mt5Bridge:
                     "magic": int(getattr(deal, "magic", 0)),
                     "comment": str(getattr(deal, "comment", "")),
                     "reason": str(int(getattr(deal, "reason", 0))),
-                    "occurred_at": datetime.fromtimestamp(int(getattr(deal, "time", 0)), tz=UTC).isoformat(),
+                    "occurred_at": datetime.fromtimestamp(
+                        int(getattr(deal, "time", 0)), tz=UTC
+                    ).isoformat(),
                 }
             )
         if payload:
@@ -320,16 +355,22 @@ class Mt5Bridge:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Universal MT5 Python bridge")
-    parser.add_argument("--backend", default=os.environ.get("UMT5_BACKEND", "https://127.0.0.1:8000"))
+    parser.add_argument(
+        "--backend", default=os.environ.get("UMT5_BACKEND", "https://127.0.0.1:8000")
+    )
     parser.add_argument("--account-id", default=os.environ.get("UMT5_ACCOUNT_ID", ""))
     parser.add_argument("--api-secret", default=os.environ.get("UMT5_API_SECRET", ""))
     parser.add_argument("--magic", type=int, default=26051987)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--manage-all", action="store_true")
-    parser.add_argument("--iterations", type=int, default=None, help="stop after N loops (tests)")
+    parser.add_argument(
+        "--iterations", type=int, default=None, help="stop after N loops (tests)"
+    )
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     cfg = BridgeConfig(
         backend=args.backend.rstrip("/"),
         account_id=args.account_id,
@@ -339,7 +380,10 @@ def main(argv: list[str] | None = None) -> int:
         manage_all=args.manage_all,
     )
     if not cfg.account_id or not cfg.api_secret:
-        print("account-id and api-secret are required (env UMT5_ACCOUNT_ID / UMT5_API_SECRET)", file=sys.stderr)
+        print(
+            "account-id and api-secret are required (env UMT5_ACCOUNT_ID / UMT5_API_SECRET)",
+            file=sys.stderr,
+        )
         return 2
 
     try:
@@ -348,16 +392,39 @@ def main(argv: list[str] | None = None) -> int:
         print("pip install httpx", file=sys.stderr)
         return 2
 
-    try:
-        import MetaTrader5 as mt5
-        if not cfg.dry_run and not mt5.initialize():
-            print("MT5 terminal initialization failed", file=sys.stderr)
-            return 1
-    except ImportError:
-        if not cfg.dry_run:
-            print("MetaTrader5 package is Windows-only; use --dry-run elsewhere", file=sys.stderr)
-            return 2
-        mt5 = None
+    mt5 = None
+    if not cfg.dry_run:
+        if args.connector == "pytrader":
+            # Reach the MT5 terminal through the PyTrader EA (works from Linux as well).
+            from bridge.pytrader_bridge import connect_pytrader
+
+            try:
+                mt5 = connect_pytrader(
+                    args.pytrader_host,
+                    args.pytrader_port,
+                    {},
+                    args.pytrader_auth or "None",
+                )
+                print(
+                    f"connected to PyTrader EA at {args.pytrader_host}:{args.pytrader_port}"
+                )
+            except Exception as e:  # noqa: BLE001 - surface any connector failure to the operator
+                print(f"PyTrader connection failed: {e}", file=sys.stderr)
+                return 1
+        else:
+            try:
+                import MetaTrader5 as mt5_mod
+
+                if not mt5_mod.initialize():
+                    print("MT5 terminal initialization failed", file=sys.stderr)
+                    return 1
+                mt5 = mt5_mod
+            except ImportError:
+                print(
+                    "MetaTrader5 package is Windows-only; use --connector pytrader or --dry-run",
+                    file=sys.stderr,
+                )
+                return 2
 
     client = BackendClient(cfg, httpx.Client(timeout=20.0))
     bridge = Mt5Bridge(cfg, client, mt5)

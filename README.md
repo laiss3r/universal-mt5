@@ -7,7 +7,7 @@
 | `app/` | Kotlin, Jetpack Compose, MVVM, Room | Premium dark-fintech Android dashboard |
 | `backend/` | Python, FastAPI, PostgreSQL, Redis, WebSockets | Secure API, risk engine, strategies, AI analysis |
 | `ea/` | MQL5 Expert Advisor | Executes authorized commands on a Windows MT5 terminal/VPS |
-| `bridge/` | Python + MetaTrader5 | Optional Python executor for Windows VPS |
+| `bridge/` | Python | Optional executor: MetaTrader5 package **or** a [PyTrader EA](https://github.com/TheSnowGuru/PyTrader-python-mt4-mt5-trading-api-connector-drag-n-drop) connection |
 | `.github/workflows/` | GitHub Actions | CI (tests, lint, EA compile) and release-on-tag |
 
 The Android app **never** pretends to install EAs and never touches broker credentials: it talks to
@@ -84,7 +84,19 @@ Point the app at your backend: Settings > Backend server (default `https://10.0.
 emulator; production builds should use HTTPS).
 
 ### Expert Advisor
-See `ea/README.md` for VPS installation. In short: compile `UniversalMT5EA.mq5` in MetaEditor, attach
+See `ea/README.md` for VPS installation.
+
+### Broker connection options (how the app reaches a real MT5 broker)
+1. **Built-in demo** — works immediately, no broker (the app ships a market simulator).
+2. **MetaApi cloud** — connect any MT5 account from Settings (MetaApi API token + account id).
+3. **VPS + our EA** — self-hosted: run `ea/UniversalMT5EA.mq5` on a Windows MT5 terminal.
+4. **PyTrader EA** — use the popular [PyTrader](https://github.com/TheSnowGuru/PyTrader-python-mt4-mt5-trading-api-connector-drag-n-drop) bridge (`--connector pytrader` in `bridge/`); works from Linux too.
+
+```
+# bridge via the PyTrader EA on an MT5 terminal:
+python -m bridge.umt5_bridge --backend https://your-server --account-id ... --api-secret ... \
+    --connector pytrader --pytrader-host 127.0.0.1 --pytrader-port 2345
+``` In short: compile `UniversalMT5EA.mq5` in MetaEditor, attach
 it to any chart of the account, paste the Account ID + EA secret from the Android app (Account >
 EA setup), and allow WebRequest for the backend URL in Tools > Options > Expert Advisors.
 

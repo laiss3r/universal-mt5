@@ -5,6 +5,17 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 ## [Unreleased]
 
 ### Added
+- **PyTrader broker bridge.** Integrated the popular
+  [PyTrader](https://github.com/TheSnowGuru/PyTrader-python-mt4-mt5-trading-api-connector-drag-n-drop)
+  MT5 bridge (github.com/topics/mt5-api) as a first-class connection option: `bridge/pytrader_bridge.py`
+  is a MetaTrader5-compatible adapter that drives a real MT5 terminal running the PyTrader EA over its
+  socket protocol — so the Python bridge can reach a Windows MT5 terminal **from Linux** (no cloud
+  service, no MetaTrader5 package). Selected with `--connector pytrader`. PyTrader's code is not
+  redistributed (its repo has no open license); we connect to its EA with our own adapter. 8 tests.
+
+
+
+### Added
 - **Works fully as an MT5 terminal.** The app runs a complete terminal out of the box on a built-in
   market simulator (demo feed): live-ticking quotes, candlestick charts (M1–D1), one-tap Buy/Sell,
   open positions with live P/L, trade history, and an equity curve — no broker, backend or EA

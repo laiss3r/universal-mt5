@@ -48,6 +48,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.universalmt5.app.data.model.AccountOut
 import com.universalmt5.app.data.model.DashboardSummary
+import com.universalmt5.app.data.model.EquityPoint
+import com.universalmt5.app.data.model.PositionSummary
 import com.universalmt5.app.data.model.RiskStatus
 import com.universalmt5.app.data.model.UserOut
 import com.universalmt5.app.di.AppContainer
@@ -72,12 +74,14 @@ import com.universalmt5.app.ui.theme.UmtColors
 import kotlinx.coroutines.launch
 
 class DashboardViewModel(private val container: AppContainer) : BaseViewModel() {
+    val demo = container.demoMode
     val summary = androidx.compose.runtime.mutableStateOf<DashboardSummary?>(null)
     val loading = androidx.compose.runtime.mutableStateOf(false)
     val riskStatus = androidx.compose.runtime.mutableStateOf<RiskStatus?>(null)
     val emergencyBusy = androidx.compose.runtime.mutableStateOf(false)
 
     fun load(accountId: String? = null) {
+        if (container.demoMode) { loadDemo(); return }
         loading.value = summary.value == null
         safeRun(onSuccess = { loading.value = false }) {
             val data = container.dashboard.load(accountId)
@@ -91,6 +95,38 @@ class DashboardViewModel(private val container: AppContainer) : BaseViewModel() 
             }
         }
     }
+
+    private fun loadDemo() {
+        val d = container.demo
+        summary.value = DashboardSummary(
+            accounts = emptyList(),
+            active_account = demoAccount(d),
+            positions = PositionSummary(
+                open_positions = d.openPositions.value.size,
+                floating_pnl = d.openPositions.value.sumOf { it.net_profit },
+                buy_count = d.openPositions.value.count { it.side == "buy" },
+                sell_count = d.openPositions.value.count { it.side == "sell" },
+            ),
+            today_pnl = d.dayPnl(),
+            equity_curve = d.equityCurve.value.map { EquityPoint(time = it.first.toString(), balance = it.second, equity = it.second) },
+            active_strategies = 0,
+            recent_commands = emptyList(),
+            risk_status = null,
+            market = d.symbols.value.map { it },
+            generated_at = java.time.Instant.now().toString(),
+        )
+        loading.value = false
+    }
+
+    private fun demoAccount(d: com.universalmt5.app.data.demo.DemoMarketService): com.universalmt5.app.data.model.AccountOut =
+        com.universalmt5.app.data.model.AccountOut(
+            id = "demo", name = "Demo (simulated)", broker = "simulation", account_type = "demo",
+            currency = "USD", leverage = 500, status = "online", ea_secret_hint = "",
+            last_heartbeat_at = java.time.Instant.now().toString(), last_error = "", trading_enabled = true,
+            balance = d.accountBalance.value, equity = d.equity.value, margin = 0.0,
+            free_margin = d.equity.value, open_positions = d.openPositions.value.size,
+            day_pnl = d.dayPnl(), created_at = java.time.Instant.now().toString(),
+        )
 
     fun emergencyStop(accountId: String?, closeAll: Boolean) {
         emergencyBusy.value = true
@@ -151,6 +187,17 @@ fun DashboardScreen(container: AppContainer, user: UserOut, nav: NavController) 
             }
         }
 
+        if (vm.demo) {
+            item {
+                StatusBadge("Demo — simulated feed", Tone.Info)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "The terminal is running on a built-in market simulator (no broker connected). Prices and trades are simulated.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UmtColors.TextMuted,
+                )
+            }
+        }
         if (message != null) {
             item { ErrorBanner(message!!.text, tone = if (message!!.isError) Tone.Negative else Tone.Positive) }
         }

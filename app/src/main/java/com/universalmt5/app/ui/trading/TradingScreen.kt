@@ -34,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.universalmt5.app.data.model.AccountOut
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import com.universalmt5.app.data.model.PositionOut
 import com.universalmt5.app.data.model.RiskProfileOut
@@ -69,50 +71,71 @@ import com.universalmt5.app.ui.navigation.Routes
 import com.universalmt5.app.ui.theme.UmtColors
 
 class TradingViewModel(private val container: AppContainer) : BaseViewModel() {
-    val positions = androidx.compose.runtime.mutableStateOf<List<PositionOut>>(emptyList())
-    val accounts = androidx.compose.runtime.mutableStateOf<List<AccountOut>>(emptyList())
-    val profile = androidx.compose.runtime.mutableStateOf<RiskProfileOut?>(null)
-    val symbols = androidx.compose.runtime.mutableStateOf<List<com.universalmt5.app.data.model.SymbolOut>>(emptyList())
-    val specs = mutableMapOf<String, SymbolInfoOut>()
-    val loading = androidx.compose.runtime.mutableStateOf(false)
-    val orderBusy = androidx.compose.runtime.mutableStateOf(false)
+    val demo = container.demoMode
+    val positions = mutableStateOf<List<PositionOut>>(emptyList())
+    val accounts = mutableStateOf<List<AccountOut>>(emptyList())
+    val profile = mutableStateOf<RiskProfileOut?>(null)
+    val symbols = mutableStateOf<List<com.universalmt5.app.data.model.SymbolOut>>(emptyList())
+    val loading = mutableStateOf(false)
+    val orderBusy = mutableStateOf(false)
 
-    fun load() {
-        loading.value = true
-        safeRun(onSuccess = { loading.value = false }) {
-            container.accounts.refresh()
-            accounts.value = container.accounts.accounts.first()
-            val activeId = container.session.user.value?.active_account_id ?: accounts.value.firstOrNull()?.id
-            if (activeId != null) {
-                container.trading.refreshPositions(activeId)
-                container.market.refreshSymbols(activeId)
-                runCatching { container.risk.profile(activeId) }.onSuccess { profile.value = it }
-                runCatching { container.market.symbolInfo("EURUSD", activeId) }.onSuccess { specs["EURUSD"] = it }
+    init {
+        if (demo) {
+            viewModelScope.launch {
+                container.demo.openPositions.collect { positions.value = it }
+            }
+            viewModelScope.launch {
+                container.demo.symbols.collect { symbols.value = it }
             }
         }
     }
 
-    fun placeOrder(accountId: String, symbol: String, side: String, lots: Double?, slPoints: Double?, tpPoints: Double?) {
+    fun load() {
+        if (demo) {
+            positions.value = container.demo.openPositions.value
+            symbols.value = container.demo.symbols.value
+            return
+        }
+        loading.value = true
+        safeRun(onSuccess = { loading.value = false }) {
+            container.accounts.refresh()
+            accounts.value = container.accounts.accounts.first()
+            val activeId = container.session.activeAccount.value?.accountId ?: accounts.value.firstOrNull()?.id
+            if (activeId != null) {
+                container.trading.refreshPositions(activeId)
+                container.market.refreshSymbols(activeId)
+                runCatching { container.risk.profile(activeId) }.onSuccess { profile.value = it }
+            }
+        }
+    }
+
+    fun placeOrder(accountId: String, symbol: String, side: String, volume: Double?, slPoints: Double?, tpPoints: Double?) {
+        val vol = volume ?: 0.01
+        if (demo) {
+            container.demo.placeOrder(symbol, side, vol, slPoints?.let { null }, tpPoints?.let { null })
+            emitMessage("Simulated order filled (demo feed).", isError = false)
+            return
+        }
         orderBusy.value = true
         safeRun(onSuccess = { orderBusy.value = false }) {
-            val spec = specs[symbol] ?: runCatching { container.market.symbolInfo(symbol, accountId) }.getOrNull()?.also { specs[symbol] = it }
-            val draft = OrderDraft(
+            val spec = runCatching { container.market.symbolInfo(symbol, accountId) }.getOrNull()
+            val inf = spec?.let {
+                com.universalmt5.app.data.model.SymbolOut(
+                    symbol = it.symbol, bid = it.bid, ask = it.ask, digits = it.digits,
+                )
+            }
+            val draft = com.universalmt5.app.domain.OrderDraft(
                 account = accounts.value.first { it.id == accountId },
                 symbol = symbol,
-                side = if (side == "buy") Side.BUY else Side.SELL,
-                lots = lots,
+                side = if (side == "buy") com.universalmt5.app.domain.Side.BUY else com.universalmt5.app.domain.Side.SELL,
+                lots = vol,
                 stopLossPoints = slPoints,
                 takeProfitPoints = tpPoints,
             )
-            val (sl, tp) = OrderValidator.absolutePrices(draft, spec)
+            val (sl, tp) = com.universalmt5.app.domain.OrderValidator.absolutePrices(draft, spec)
             container.trading.placeOrder(
                 com.universalmt5.app.data.model.OrderRequest(
-                    account_id = accountId,
-                    symbol = symbol,
-                    side = side,
-                    volume = lots,
-                    sl = sl,
-                    tp = tp,
+                    account_id = accountId, symbol = symbol, side = side, volume = vol, sl = sl, tp = tp,
                 ),
             )
             emitMessage("Order sent to the EA for execution.", isError = false)
@@ -121,6 +144,11 @@ class TradingViewModel(private val container: AppContainer) : BaseViewModel() {
     }
 
     fun closePosition(accountId: String, ticket: Long, volume: Double? = null) {
+        if (demo) {
+            container.demo.closePosition(ticket)
+            emitMessage("Simulated close filled (demo feed).", isError = false)
+            return
+        }
         safeRun {
             container.trading.closePosition(com.universalmt5.app.data.model.ClosePositionRequest(accountId, ticket, volume))
             emitMessage("Close sent to the EA.", isError = false)
@@ -129,6 +157,10 @@ class TradingViewModel(private val container: AppContainer) : BaseViewModel() {
     }
 
     fun modifyPosition(accountId: String, ticket: Long, sl: Double?, tp: Double?) {
+        if (demo) {
+            container.demo.modifyPosition(ticket, sl, tp)
+            return
+        }
         safeRun {
             container.trading.modifyPosition(ticket, com.universalmt5.app.data.model.ModifyPositionRequest(accountId, sl, tp))
             emitMessage("Modification sent to the EA.", isError = false)

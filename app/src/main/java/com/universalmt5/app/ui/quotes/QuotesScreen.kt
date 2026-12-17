@@ -52,11 +52,14 @@ import com.universalmt5.app.ui.theme.UmtColors
 import kotlinx.coroutines.flow.first
 
 class QuotesViewModel(private val container: AppContainer) : BaseViewModel() {
-    val symbols = container.market.symbols
+    // In demo mode the built-in simulator drives live-ticking quotes; otherwise the EA<->broker feed.
+    val demo = container.demoMode
+    val symbols = if (demo) container.demo.symbols else container.market.symbols
     val loading = androidx.compose.runtime.mutableStateOf(false)
     val connected = androidx.compose.runtime.mutableStateOf(false)
 
     fun load() {
+        if (demo) { connected.value = false; return }
         loading.value = true
         safeRun(onSuccess = { loading.value = false }) {
             container.market.refreshSymbols()
@@ -90,7 +93,10 @@ fun QuotesScreen(container: AppContainer, nav: NavController) {
                     Text("Quotes", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text("Live broker prices", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                StatusBadge(if (connected) "Connected" else "Offline", if (connected) Tone.Positive else Tone.Neutral)
+                StatusBadge(
+                    if (vm.demo) "Demo — simulated" else if (connected) "Connected" else "Offline",
+                    if (vm.demo) Tone.Info else if (connected) Tone.Positive else Tone.Neutral,
+                )
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = { vm.load() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }
             }

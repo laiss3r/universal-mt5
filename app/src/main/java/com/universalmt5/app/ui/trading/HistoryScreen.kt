@@ -54,6 +54,11 @@ class HistoryViewModel(private val container: AppContainer) : BaseViewModel() {
     val loading = androidx.compose.runtime.mutableStateOf(false)
 
     fun load() {
+        if (container.demoMode) {
+            deals.value = container.demo.closedDeals.value
+            loading.value = false
+            return
+        }
         loading.value = true
         safeRun(onSuccess = { loading.value = false }) {
             container.trading.refreshDeals()

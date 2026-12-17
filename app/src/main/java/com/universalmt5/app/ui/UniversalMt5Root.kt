@@ -65,8 +65,9 @@ fun UniversalMt5Root(container: AppContainer, user: UserOut?) {
             restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = UmtColors.Brand, strokeWidth = 2.5.dp)
             }
-            activeAccount == null -> FirstRunConnect(container)
-            else -> MainNavHost(container, user ?: activeAccount!!.toUserShim())
+            // Terminal UI mode: always show the terminal. With no connected account it runs on the
+            // built-in market simulator (demo) — login/connect is optional and reachable from Accounts.
+            else -> MainNavHost(container, user ?: demoUser())
         }
     }
 }
@@ -97,3 +98,10 @@ private fun FirstRunConnect(container: AppContainer) {
         ) { AccountFormScreen(container, nav, editId = it.arguments?.getString("editId")) }
     }
 }
+
+private fun demoUser(): UserOut = UserOut(
+    id = "demo",
+    display_name = "Demo trader",
+    email = "Demo — simulated feed",
+    active_account_id = null,
+)

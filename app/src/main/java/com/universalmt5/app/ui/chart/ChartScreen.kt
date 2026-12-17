@@ -58,25 +58,36 @@ import com.universalmt5.app.ui.components.Tone
 import com.universalmt5.app.ui.components.UmtCard
 import com.universalmt5.app.ui.components.pnlTone
 import com.universalmt5.app.ui.theme.UmtColors
+import kotlin.math.pow
 import kotlinx.coroutines.flow.first
 
 class ChartViewModel(private val container: AppContainer) : BaseViewModel() {
+    val demo = container.demoMode
     val candles = mutableStateOf<List<CandleOut>>(emptyList())
     val info = mutableStateOf<SymbolInfoOut?>(null)
     val timeframe = mutableStateOf("M15")
     val loading = mutableStateOf(false)
     val orderBusy = mutableStateOf(false)
     val connected = mutableStateOf(false)
+    // Live quote source: the simulator ticks in demo mode, the EA feed otherwise.
+    val quoteSource = if (demo) container.demo.symbols else container.market.symbols
 
     fun load(symbol: String) {
         loading.value = candles.value.isEmpty()
         safeRun(onSuccess = { loading.value = false }) {
-            runCatching { container.market.refreshSymbols() }
-            info.value = runCatching { container.market.symbolInfo(symbol) }.getOrNull()
-            candles.value = container.market.candles(symbol, timeframe.value, limit = 240, allowCache = false)
-            container.accounts.refresh()
-            val online = container.accounts.accounts.first().any { it.status == "online" }
-            connected.value = online
+            if (demo) {
+                val sym = container.demo.symbolInfo(symbol)
+                info.value = sym?.let { toInfo(it) }
+                candles.value = container.demo.candles(symbol, timeframe.value, limit = 240)
+                connected.value = false
+            } else {
+                runCatching { container.market.refreshSymbols() }
+                info.value = runCatching { container.market.symbolInfo(symbol) }.getOrNull()
+                candles.value = container.market.candles(symbol, timeframe.value, limit = 240, allowCache = false)
+                container.accounts.refresh()
+                val online = container.accounts.accounts.first().any { it.status == "online" }
+                connected.value = online
+            }
         }
     }
 
@@ -85,8 +96,31 @@ class ChartViewModel(private val container: AppContainer) : BaseViewModel() {
         load(symbol)
     }
 
+    private fun toInfo(sym: com.universalmt5.app.data.model.SymbolOut): SymbolInfoOut {
+        val point = 10.0.pow(-sym.digits)
+        return SymbolInfoOut(
+            symbol = sym.symbol, description = sym.symbol, digits = sym.digits, point = point,
+            tick_size = point, tick_value = 1.0, lot_step = 0.01, min_lot = 0.01, max_lot = 50.0,
+            contract_size = 100000.0, bid = sym.bid, ask = sym.ask,
+        )
+    }
+
     /** One-tap market order from the chart (like MT5's Buy/Sell buttons). */
     fun quickOrder(symbol: String, side: String, volume: Double, slPoints: Double?, tpPoints: Double?) {
+        if (demo) {
+            val inf = info.value
+            var sl: Double? = null
+            var tp: Double? = null
+            if (inf != null) {
+                val entry = if (side == "buy") inf.ask else inf.bid
+                sl = slPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = side == "sell") }
+                tp = tpPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = side == "buy") }
+            }
+            container.demo.placeOrder(symbol, side, volume, sl, tp)
+            emitMessage("Simulated order filled (demo feed).", isError = false)
+            load(symbol)
+            return
+        }
         val accountId = container.session.activeAccount.value?.accountId ?: return
         orderBusy.value = true
         safeRun(onSuccess = { orderBusy.value = false }) {
@@ -95,7 +129,7 @@ class ChartViewModel(private val container: AppContainer) : BaseViewModel() {
             var tp: Double? = null
             if (inf != null) {
                 val entry = if (side == "buy") inf.ask else inf.bid
-                val up = side == "sell" // SL on the losing side
+                val up = side == "sell"
                 sl = slPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = up) }
                 tp = tpPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = !up) }
             }
@@ -124,10 +158,13 @@ fun ChartScreen(container: AppContainer, nav: NavController, symbol: String) {
 
     LaunchedEffect(symbol) { vm.load(symbol) }
 
-    val digits = info?.digits ?: 5
-    val bid = info?.bid ?: 0.0
-    val ask = info?.ask ?: 0.0
-    val spread = if (info != null && info!!.point > 0) ((ask - bid) / info!!.point).toInt() else 0
+    val quoteList by vm.quoteSource.collectAsState()
+    val quote = quoteList.firstOrNull { it.symbol == symbol }
+    val digits = quote?.digits ?: info?.digits ?: 5
+    val bid = quote?.bid ?: info?.bid ?: 0.0
+    val ask = quote?.ask ?: info?.ask ?: 0.0
+    val point = info?.point ?: 10.0.pow(-digits)
+    val spread = if (point > 0) ((ask - bid) / point).toInt() else 0
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

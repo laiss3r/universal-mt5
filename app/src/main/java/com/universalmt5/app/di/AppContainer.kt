@@ -5,6 +5,7 @@ import com.universalmt5.app.BuildConfig
 import com.universalmt5.app.data.local.AppDatabase
 import com.universalmt5.app.data.local.SettingsStore
 import com.universalmt5.app.data.remote.LiveUpdatesSocket
+import com.universalmt5.app.data.demo.DemoMarketService
 import com.universalmt5.app.data.remote.NetworkModule
 import com.universalmt5.app.data.repo.AccountRepository
 import com.universalmt5.app.data.repo.AiRepository
@@ -37,9 +38,16 @@ class AppContainer(context: Context) {
     val dashboard: DashboardRepository = DashboardRepository(network.dashboardApi)
 
     val session get() = network.session
+
+    /** Self-contained market simulator so the terminal works with no broker/backend (demo mode). */
+    val demo: DemoMarketService = DemoMarketService(appScope)
+
+    /** True when no live account is connected — the terminal runs on simulated data. */
+    val demoMode: Boolean get() = session.activeAccount.value == null
     val live: LiveUpdatesSocket = LiveUpdatesSocket(network.okHttp, session, { network.currentBaseUrl() }, appScope)
 
     init {
+        demo.startTicking()
         appScope.launch {
             settings.baseUrl.collect { url ->
                 if (url != network.currentBaseUrl()) {

@@ -18,7 +18,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 log = logging.getLogger("umt5.bridge")
@@ -138,7 +138,7 @@ class Mt5Bridge:
         return data
 
     def _update_anchors(self, balance: float, equity: float) -> None:
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
         if self.day_anchor != today:
             self.day_anchor = today
             self.day_start_balance = balance
@@ -278,7 +278,7 @@ class Mt5Bridge:
                     "commission": 0.0,
                     "magic": int(getattr(pos, "magic", 0)),
                     "comment": str(getattr(pos, "comment", "")),
-                    "opened_at": datetime.fromtimestamp(int(getattr(pos, "time", 0)), tz=timezone.utc).isoformat(),
+                    "opened_at": datetime.fromtimestamp(int(getattr(pos, "time", 0)), tz=UTC).isoformat(),
                 }
             )
         r = self.client.post("/api/v1/ea/positions", {"positions": positions, "full": True})
@@ -287,8 +287,8 @@ class Mt5Bridge:
     def sync_deals(self) -> None:
         from datetime import timedelta
 
-        since = datetime.now(timezone.utc) - timedelta(days=7)
-        deals = self.mt5.history_deals_get(since, datetime.now(timezone.utc)) or ()
+        since = datetime.now(UTC) - timedelta(days=7)
+        deals = self.mt5.history_deals_get(since, datetime.now(UTC)) or ()
         payload = []
         for deal in deals:
             if not self.cfg.manage_all and int(getattr(deal, "magic", 0)) != self.cfg.magic:
@@ -310,7 +310,7 @@ class Mt5Bridge:
                     "magic": int(getattr(deal, "magic", 0)),
                     "comment": str(getattr(deal, "comment", "")),
                     "reason": str(int(getattr(deal, "reason", 0))),
-                    "occurred_at": datetime.fromtimestamp(int(getattr(deal, "time", 0)), tz=timezone.utc).isoformat(),
+                    "occurred_at": datetime.fromtimestamp(int(getattr(deal, "time", 0)), tz=UTC).isoformat(),
                 }
             )
         if payload:
@@ -349,7 +349,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        import MetaTrader5 as mt5  # noqa: F401
+        import MetaTrader5 as mt5
         if not cfg.dry_run and not mt5.initialize():
             print("MT5 terminal initialization failed", file=sys.stderr)
             return 1

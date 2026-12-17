@@ -25,3 +25,12 @@
 -dontwarn androidx.room.paging.**
 
 # Argon2 / Bouncycastle are server-side only; nothing to keep here.
+
+# Tink (transitive via androidx.security) references errorprone annotations that are compile-only.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn sun.misc.Unsafe
+
+# Room's runtime references are handled by the library's consumer rules.
+-keep class androidx.room.** { *; }

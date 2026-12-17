@@ -6,8 +6,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from bridge.umt5_bridge import BackendClient, BridgeConfig, Mt5Bridge  # noqa: E402
 
@@ -156,7 +154,6 @@ def test_open_command_executes_and_reports_fill():
         def order_send(request):
             return SimpleNamespace(retcode=10009, order=900, deal=901, price=1.0851, volume=0.1, comment="filled")
 
-    import types
     sys.modules["MetaTrader5"] = FakeModule
     try:
         bridge.cfg.dry_run = False

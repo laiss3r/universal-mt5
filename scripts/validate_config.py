@@ -67,21 +67,17 @@ def check_ea_protocol() -> None:
         # backend route decorators use prefixes; look for the tail segment
         tail = static.rsplit("/api/v1/", 1)[-1]
         base = tail.rstrip('"').split("*")[0].split("commands/")[0]
-        if base and f'"/{base}' not in backend and f"'/{base}'" not in backend and f'prefix="/{base.split("/")[0]}"' not in backend:
-            # soft check: the EA resource name must exist as a router prefix
-            head = base.split("/")[0]
-            if head and f'prefix="/{head}"' not in backend and f"/{head}" not in backend:
-                fail(f"EA calls {path} but no matching backend route/prefix found")
+        head = base.split("/")[0] if base else ""
+        if head and f'prefix="/{head}"' not in backend and f"/{head}" not in backend:
+            fail(f"EA calls {path} but no matching backend route/prefix found")
 
     required = ["auth", "heartbeat", "commands", "positions", "deals", "candles", "symbols", "config", "disconnect"]
+    if 'prefix="/ea"' not in backend:
+        fail("backend has no /ea router")
     for r in required:
-        if f'prefix="/ea"' not in backend:
-            fail("backend has no /ea router")
-            break
-        if f'"/{r}"' not in backend and f'"/{r}' not in backend and f"'/{r}'" not in backend and f'"/{r}' not in backend:
-            # decorators look like @router.post("/heartbeat"
-            if not re.search(r'@router\.(get|post|put|patch|delete)\("/' + r + '"', backend):
-                fail(f"EA protocol requires /ea/{r} route")
+        # decorators look like @router.post("/heartbeat"
+        if not re.search(r'@router\.(get|post|put|patch|delete)\("/' + r + '"', backend):
+            fail(f"EA protocol requires /ea/{r} route")
 
     # every route in the EA should reference the v1 prefix
     if "/api/v1/" not in ea_sources:

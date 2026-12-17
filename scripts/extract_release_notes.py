@@ -17,7 +17,7 @@ def main() -> int:
         return 0
     text = changelog.read_text()
     pattern = rf"## \[{re.escape(version)}\].*?(?=\n## \[|\Z)"
-    m = re.search(pattern, text, re.S)
+    m = re.search(pattern, text, re.DOTALL)
     if m:
         print(m.group(0).strip())
         return 0

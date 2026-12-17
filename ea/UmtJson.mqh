@@ -28,32 +28,32 @@ public:
    void AddNumber(const string key, const double value, const int digits = 8)
    {
       AddComma();
-      m_buf += "\"" + key + "":" + FormatNumber(value, digits);
+      m_buf += "\"" + key + "\":" + FormatNumber(value, digits);
       Set();
    }
 
    void AddInt(const string key, const long value)
    {
       AddComma();
-      m_buf += "\"" + key + "":" + IntegerToString(value);
+      m_buf += "\"" + key + "\":" + IntegerToString(value);
       Set();
    }
 
    void AddBool(const string key, const bool value)
    {
       AddComma();
-      m_buf += "\"" + key + "":" + (value ? "true" : "false");
+      m_buf += "\"" + key + "\":" + (value ? "true" : "false");
       Set();
    }
 
    void AddRaw(const string key, const string raw)
    {
       AddComma();
-      m_buf += "\"" + key + "":" + raw;
+      m_buf += "\"" + key + "\":" + raw;
       Set();
    }
 
-   string ToString() { return m_buf; }
+   string ToString() const { return m_buf; }
 
 private:
    bool   m_needsComma;

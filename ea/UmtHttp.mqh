@@ -37,21 +37,19 @@ public:
       if(StringLen(m_token) > 0)
          headers += "Authorization: Bearer " + m_token + "\r\n";
 
-      char post[];
-      char result[];
+      uchar post[];
+      uchar result[];
       string resultHeaders;
-      int dataSize = 0;
 
       if(StringLen(body) > 0)
       {
-         dataSize = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
+         int written = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
          // StringToCharArray appends a terminating null; drop it from the payload
-         if(dataSize > 0) ArrayResize(post, dataSize - 1);
-         dataSize = ArraySize(post);
+         if(written > 0) ArrayResize(post, written - 1);
       }
 
       ResetLastError();
-      int status = WebRequest(method, url, headers, m_timeoutMs, post, dataSize, result, resultHeaders);
+      int status = WebRequest(method, url, headers, m_timeoutMs, post, result, resultHeaders);
       if(status == -1)
       {
          int err = GetLastError();

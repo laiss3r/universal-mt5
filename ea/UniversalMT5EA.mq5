@@ -38,7 +38,7 @@ CUmtHttp   g_http;
 CTrade     g_trade;
 string     g_symbolCache[];
 bool       g_tradingEnabled = true;
-int        g_lastSyncMin = -1;
+datetime   g_lastSyncTime = 0;
 datetime   g_dayAnchor = 0;
 double     g_dayStartBalance = 0.0;
 double     g_peakEquity = 0.0;
@@ -97,12 +97,9 @@ void OnTimer()
    PullAndExecuteCommands();
    ManageTrailingFromTimer();
 
-   MqlDateTime dt;
-   TimeToStruct(TimeCurrent(), dt);
-   int minuteSlot = dt.hour * 60 + dt.min;
-   if(minuteSlot != g_lastSyncMin && (dt.min * 60 + dt.sec) % max(InpSyncSec, 10) < 3)
+   if(g_lastSyncTime == 0 || TimeCurrent() - g_lastSyncTime >= (int)MathMax(InpSyncSec, 10))
    {
-      g_lastSyncMin = minuteSlot;
+      g_lastSyncTime = TimeCurrent();
       SyncPositions();
       SyncDeals();
       SyncCandles();
@@ -466,7 +463,7 @@ void SyncDeals()
       out += ",\"profit\":" + DoubleToString(HistoryDealGetDouble(deal, DEAL_PROFIT), 2);
       out += ",\"commission\":" + DoubleToString(HistoryDealGetDouble(deal, DEAL_COMMISSION), 2);
       out += ",\"swap\":" + DoubleToString(HistoryDealGetDouble(deal, DEAL_SWAP), 2);
-      out += ",\"balance\":" + DoubleToString(HistoryDealGetDouble(deal, DEAL_BALANCE), 2);
+      out += ",\"balance\":" + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2);
       out += ",\"magic\":" + IntegerToString((long)HistoryDealGetInteger(deal, DEAL_MAGIC));
       out += ",\"comment\":\"" + HistoryDealGetString(deal, DEAL_COMMENT) + "\"";
       out += ",\"reason\":\"" + IntegerToString((int)HistoryDealGetInteger(deal, DEAL_REASON)) + "\"";

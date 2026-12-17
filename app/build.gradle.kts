@@ -18,8 +18,8 @@ android {
         applicationId = "com.universalmt5.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 110
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // Backend base URL can be overridden at build time for self-hosted deployments:

@@ -2,7 +2,7 @@
 
 All notable changes to Universal MT5 are documented here. Versions follow semantic versioning.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-17
 
 ### Changed
 - **Local-first authentication.** The app no longer stores logins or creates accounts in the cloud.
@@ -42,4 +42,5 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 - GitHub Actions: CI (backend tests on PostgreSQL, Android tests/lint/APK, EA compile on Windows,
   configuration validation) and release-on-tag with signed APK/AAB, EA artifact and checksums.
 
-[1.0.0]: https://github.com/universal-mt5/universal-mt5/releases/tag/v1.0.0
+[1.1.0]: https://github.com/laiss3r/universal-mt5/releases/tag/v1.1.0
+[1.0.0]: https://github.com/laiss3r/universal-mt5/releases/tag/v1.0.0

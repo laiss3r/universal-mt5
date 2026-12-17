@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Base64
 import java.util.Properties
 
@@ -29,22 +30,28 @@ android {
 
     signingConfigs {
         // Release signing is read from keystore.properties (local) or environment variables (CI).
-        // keystore.properties: storeFile, storePassword, keyAlias, keyPassword
+        // The config is only created when the keystore file actually exists, so CI builds fall back
+        // to unsigned artifacts (with a warning) instead of failing when secrets are not configured.
         val propsFile = rootProject.file("keystore.properties")
         val envKeystore = System.getenv("UMT5_KEYSTORE_BASE64")
-        if (propsFile.exists() || envKeystore != null || System.getenv("UMT5_KEYSTORE_PATH") != null) {
+        val props = Properties()
+        if (propsFile.exists()) propsFile.inputStream().use { props.load(it) }
+
+        val resolvedStore: File? = when {
+            props.getProperty("storeFile") != null -> rootProject.file(props.getProperty("storeFile"))
+            System.getenv("UMT5_KEYSTORE_PATH") != null -> rootProject.file(System.getenv("UMT5_KEYSTORE_PATH"))
+            envKeystore != null -> {
+                val decoded = rootProject.file("build/keystore/release.jks")
+                decoded.parentFile.mkdirs()
+                decoded.writeBytes(Base64.getDecoder().decode(envKeystore))
+                decoded
+            }
+            else -> null
+        }
+
+        if (resolvedStore != null && resolvedStore.exists()) {
             create("release") {
-                val props = Properties()
-                if (propsFile.exists()) propsFile.inputStream().use { props.load(it) }
-                val keystoreFile = props.getProperty("storeFile") ?: System.getenv("UMT5_KEYSTORE_PATH")
-                if (keystoreFile != null) {
-                    storeFile = rootProject.file(keystoreFile)
-                } else if (envKeystore != null) {
-                    val decoded = rootProject.file("build/keystore/release.jks")
-                    decoded.parentFile.mkdirs()
-                    decoded.writeBytes(Base64.getDecoder().decode(envKeystore))
-                    storeFile = decoded
-                }
+                storeFile = resolvedStore
                 storePassword = props.getProperty("storePassword") ?: System.getenv("UMT5_KEYSTORE_PASSWORD")
                 keyAlias = props.getProperty("keyAlias") ?: System.getenv("UMT5_KEY_ALIAS")
                 keyPassword = props.getProperty("keyPassword") ?: System.getenv("UMT5_KEY_PASSWORD")

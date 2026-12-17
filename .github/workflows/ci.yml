@@ -101,13 +101,7 @@ jobs:
           Start-Process -FilePath ".\mt5setup.exe" -ArgumentList "/auto" -Wait
       - name: Compile EA with MetaEditor
         shell: pwsh
-        run: |
-          $editor = Get-ChildItem -Path "$env:ProgramFiles" -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $editor) { $editor = Get-ChildItem -Path "${env:ProgramFiles(x86)}" -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          if (-not $editor) { Write-Error "MetaEditor not found"; exit 1 }
-          & $editor.FullName /compile:"$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.mq5" /inc:"$env:GITHUB_WORKSPACE\ea" /log:"$env:GITHUB_WORKSPACE\ea\compile.log"
-          Get-Content "$env:GITHUB_WORKSPACE\ea\compile.log"
-          if (Test-Path "$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.ex5") { Write-Host "EA compiled successfully"; exit 0 } else { Write-Error "EA compilation failed"; exit 1 }
+        run: .\scripts\compile-ea.ps1
       - name: Upload EA artifact
         uses: actions/upload-artifact@v4
         with:

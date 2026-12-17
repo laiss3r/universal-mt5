@@ -72,11 +72,19 @@ jobs:
           fi
       - name: Build release APK and AAB
         env:
+          UMT5_KEYSTORE_BASE64: ${{ secrets.UMT5_KEYSTORE_BASE64 }}
           UMT5_KEYSTORE_PATH: ${{ github.workspace }}/keystore.jks
           UMT5_KEYSTORE_PASSWORD: ${{ secrets.UMT5_KEYSTORE_PASSWORD }}
           UMT5_KEY_ALIAS: ${{ secrets.UMT5_KEY_ALIAS }}
           UMT5_KEY_PASSWORD: ${{ secrets.UMT5_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease :app:bundleRelease
+        run: |
+          if [ -f keystore.jks ]; then
+            echo "Building signed release artifacts."
+            ./gradlew :app:assembleRelease :app:bundleRelease
+          else
+            echo "::warning::No release keystore secrets configured; building UNSIGNED artifacts. Add UMT5_KEYSTORE_BASE64 / UMT5_KEYSTORE_PASSWORD / UMT5_KEY_ALIAS / UMT5_KEY_PASSWORD to sign releases."
+            ./gradlew :app:assembleRelease :app:bundleRelease
+          fi
       - name: Prepare artifacts
         run: |
           mkdir -p dist
@@ -103,12 +111,7 @@ jobs:
           Start-Process -FilePath ".\mt5setup.exe" -ArgumentList "/auto" -Wait
       - name: Compile
         shell: pwsh
-        run: |
-          $editor = Get-ChildItem -Path "$env:ProgramFiles","${env:ProgramFiles(x86)}" -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $editor) { Write-Error "MetaEditor not found"; exit 1 }
-          & $editor.FullName /compile:"$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.mq5" /inc:"$env:GITHUB_WORKSPACE\ea" /log:"$env:GITHUB_WORKSPACE\ea\compile.log"
-          Get-Content "$env:GITHUB_WORKSPACE\ea\compile.log"
-          if (-not (Test-Path "$env:GITHUB_WORKSPACE\ea\UniversalMT5EA.ex5")) { Write-Error "EA compilation failed"; exit 1 }
+        run: .\scripts\compile-ea.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: universal-mt5-ea

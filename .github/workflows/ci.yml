@@ -61,7 +61,20 @@ jobs:
         run: python -m pytest -p no:warnings
       - name: Migrations apply cleanly
         working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://universal_mt5:universal_mt5@localhost:5432/universal_mt5_migration
         run: |
+          python - <<'PY'
+          import asyncio, asyncpg
+          async def main():
+              c = await asyncpg.connect(host="localhost", user="universal_mt5", password="universal_mt5", database="postgres")
+              try:
+                  await c.execute("CREATE DATABASE universal_mt5_migration")
+              except Exception:
+                  pass
+              await c.close()
+          asyncio.run(main())
+          PY
           python -m alembic upgrade head
           python -m alembic check
 

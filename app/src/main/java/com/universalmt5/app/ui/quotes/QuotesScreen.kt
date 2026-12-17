@@ -58,8 +58,11 @@ class QuotesViewModel(private val container: AppContainer) : BaseViewModel() {
     val loading = androidx.compose.runtime.mutableStateOf(false)
     val connected = androidx.compose.runtime.mutableStateOf(false)
 
+    val feedLabel = container.demo.label
+    val feedSimulated = container.demo.isSimulated
+
     fun load() {
-        if (demo) { connected.value = false; return }
+        if (demo) { connected.value = !feedSimulated; return }
         loading.value = true
         safeRun(onSuccess = { loading.value = false }) {
             container.market.refreshSymbols()
@@ -94,8 +97,8 @@ fun QuotesScreen(container: AppContainer, nav: NavController) {
                     Text("Live broker prices", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 StatusBadge(
-                    if (vm.demo) "Demo — simulated" else if (connected) "Connected" else "Offline",
-                    if (vm.demo) Tone.Info else if (connected) Tone.Positive else Tone.Neutral,
+                    if (vm.demo) vm.feedLabel else if (connected) "Connected" else "Offline",
+                    if (vm.demo) (if (vm.feedSimulated) Tone.Info else Tone.Positive) else if (connected) Tone.Positive else Tone.Neutral,
                 )
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = { vm.load() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }

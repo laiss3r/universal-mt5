@@ -5,6 +5,14 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 ## [Unreleased]
 
 ### Added
+- **Works fully as an MT5 terminal.** The app runs a complete terminal out of the box on a built-in
+  market simulator (demo feed): live-ticking quotes, candlestick charts (M1–D1), one-tap Buy/Sell,
+  open positions with live P/L, trade history, and an equity curve — no broker, backend or EA
+  needed. Clearly labelled "Demo — simulated".
+- **MetaApi live-broker connection.** A real MetaApi cloud client (account-information, positions,
+  trade, history-deals) plus a `MarketFeed` abstraction so the terminal can run on either the demo
+  simulator or a live MT5 broker. Enter a MetaApi API token + account id in Settings to connect a
+  real broker for live balances, positions and trading.
 - **MT5-style broker directory & login.** A "Find broker" screen searches a registry of real MT5
   brokerage companies (legal names, brand, official trade servers) with the same look as the MT5
   app — search field, broker list with logos, regulated-broker disclaimer, and "Can't find your

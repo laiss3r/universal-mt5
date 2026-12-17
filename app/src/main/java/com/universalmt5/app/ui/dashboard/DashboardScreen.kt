@@ -118,7 +118,7 @@ class DashboardViewModel(private val container: AppContainer) : BaseViewModel() 
         loading.value = false
     }
 
-    private fun demoAccount(d: com.universalmt5.app.data.demo.DemoMarketService): com.universalmt5.app.data.model.AccountOut =
+    private fun demoAccount(d: com.universalmt5.app.data.MarketFeed): com.universalmt5.app.data.model.AccountOut =
         com.universalmt5.app.data.model.AccountOut(
             id = "demo", name = "Demo (simulated)", broker = "simulation", account_type = "demo",
             currency = "USD", leverage = 500, status = "online", ea_secret_hint = "",
@@ -189,10 +189,11 @@ fun DashboardScreen(container: AppContainer, user: UserOut, nav: NavController) 
 
         if (vm.demo) {
             item {
-                StatusBadge("Demo — simulated feed", Tone.Info)
+                StatusBadge(container.demo.label, Tone.Info)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "The terminal is running on a built-in market simulator (no broker connected). Prices and trades are simulated.",
+                    if (container.demo.isSimulated) "The terminal is running on a built-in market simulator (no broker connected). Prices and trades are simulated."
+                    else "Connected to a live MT5 broker via MetaApi. Account, balances and trading are real.",
                     style = MaterialTheme.typography.bodySmall,
                     color = UmtColors.TextMuted,
                 )

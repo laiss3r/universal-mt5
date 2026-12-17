@@ -1,5 +1,6 @@
 package com.universalmt5.app.data.demo
 
+import com.universalmt5.app.data.MarketFeed
 import com.universalmt5.app.data.model.CandleOut
 import com.universalmt5.app.data.model.DealOut
 import com.universalmt5.app.data.model.PositionOut
@@ -24,10 +25,13 @@ import kotlin.random.Random
  * backend or EA**. It produces realistic ticking quotes, candle history, a demo account, and
  * fills orders locally. All data is simulated and labelled as such in the UI.
  */
-class DemoMarketService(
+open class DemoMarketService(
     private val scope: CoroutineScope,
     private val seed: Long = 20261217L,
-) {
+) : MarketFeed {
+    override val label: String = "Demo — simulated"
+    override val isSimulated: Boolean = true
+
     private val rng = Random(seed)
     private val ticketSeq = AtomicLong(1_000_000L)
     private val dealSeq = AtomicLong(900_000L)
@@ -58,7 +62,7 @@ class DemoMarketService(
     }
 
     private val _symbols = MutableStateFlow(buildSymbols())
-    val symbols: StateFlow<List<SymbolOut>> = _symbols.asStateFlow()
+    override val symbols: StateFlow<List<SymbolOut>> = _symbols.asStateFlow()
 
     private class Pos(
         val ticket: Long,
@@ -75,18 +79,18 @@ class DemoMarketService(
     private val deals = mutableListOf<DealOut>()
 
     private val _positions = MutableStateFlow<List<PositionOut>>(emptyList())
-    val openPositions: StateFlow<List<PositionOut>> = _positions.asStateFlow()
+    override val openPositions: StateFlow<List<PositionOut>> = _positions.asStateFlow()
 
     private val _deals = MutableStateFlow<List<DealOut>>(emptyList())
-    val closedDeals: StateFlow<List<DealOut>> = _deals.asStateFlow()
+    override val closedDeals: StateFlow<List<DealOut>> = _deals.asStateFlow()
 
     private var balance = 10_000.0
     private val _equity = MutableStateFlow(10_000.0)
-    val equity: StateFlow<Double> = _equity.asStateFlow()
+    override val equity: StateFlow<Double> = _equity.asStateFlow()
     private val _equityCurve = MutableStateFlow<List<Pair<Instant, Double>>>(listOf(Instant.now() to 10_000.0))
-    val equityCurve: StateFlow<List<Pair<Instant, Double>>> = _equityCurve.asStateFlow()
+    override val equityCurve: StateFlow<List<Pair<Instant, Double>>> = _equityCurve.asStateFlow()
     private val _balance = MutableStateFlow(10_000.0)
-    val accountBalance: StateFlow<Double> = _balance.asStateFlow()
+    override val accountBalance: StateFlow<Double> = _balance.asStateFlow()
 
     /** Candle cache: symbol -> timeframe -> bars (oldest first). */
     private val candleCache = HashMap<String, MutableList<CandleOut>>()
@@ -100,7 +104,7 @@ class DemoMarketService(
         }
     }
 
-    fun startTicking() {
+    override fun startTicking() {
         scope.launch {
             while (isActive) {
                 tickOnce()
@@ -153,9 +157,9 @@ class DemoMarketService(
         )
     }
 
-    fun symbolInfo(symbol: String): SymbolOut? = _symbols.value.firstOrNull { it.symbol == symbol }
+    override fun symbolInfo(symbol: String): SymbolOut? = _symbols.value.firstOrNull { it.symbol == symbol }
 
-    fun candles(symbol: String, timeframe: String, limit: Int = 240): List<CandleOut> {
+    override fun candles(symbol: String, timeframe: String, limit: Int): List<CandleOut> {
         val list = candleCache["$symbol:$timeframe"] ?: emptyList()
         return list.takeLast(limit)
     }
@@ -194,7 +198,7 @@ class DemoMarketService(
 
     // ---------------------------------------------------------------- trading
     /** Fill a market order at the current simulated price. Returns a CommandOut-like map. */
-    fun placeOrder(symbol: String, side: String, volume: Double, sl: Double?, tp: Double?): Boolean {
+    override fun placeOrder(symbol: String, side: String, volume: Double, sl: Double?, tp: Double?): Boolean {
         val q = quotes[symbol] ?: return false
         val price = if (side == "buy") q.ask else q.bid
         val ticket = ticketSeq.incrementAndGet()
@@ -207,7 +211,7 @@ class DemoMarketService(
         return true
     }
 
-    fun closePosition(ticket: Long): Boolean {
+    override fun closePosition(ticket: Long): Boolean {
         val idx = positions.indexOfFirst { it.ticket == ticket }
         if (idx < 0) return false
         val p = positions.removeAt(idx)
@@ -220,7 +224,7 @@ class DemoMarketService(
         return true
     }
 
-    fun modifyPosition(ticket: Long, sl: Double?, tp: Double?): Boolean {
+    override fun modifyPosition(ticket: Long, sl: Double?, tp: Double?): Boolean {
         val p = positions.firstOrNull { it.ticket == ticket } ?: return false
         if (sl != null) p.sl = sl
         if (tp != null) p.tp = tp
@@ -282,7 +286,7 @@ class DemoMarketService(
         _equity.value = roundTo(balance + floating, 2)
     }
 
-    fun dayPnl(): Double = deals.filter { it.entry == "out" }.sumOf { it.net_profit }
+    override fun dayPnl(): Double = deals.filter { it.entry == "out" }.sumOf { it.net_profit }
 
     private fun roundTo(v: Double, digits: Int): Double {
         val f = 10.0.pow(digits)

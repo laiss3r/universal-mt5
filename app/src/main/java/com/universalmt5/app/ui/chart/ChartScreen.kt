@@ -79,7 +79,7 @@ class ChartViewModel(private val container: AppContainer) : BaseViewModel() {
                 val sym = container.demo.symbolInfo(symbol)
                 info.value = sym?.let { toInfo(it) }
                 candles.value = container.demo.candles(symbol, timeframe.value, limit = 240)
-                connected.value = false
+                connected.value = !container.demo.isSimulated
             } else {
                 runCatching { container.market.refreshSymbols() }
                 info.value = runCatching { container.market.symbolInfo(symbol) }.getOrNull()
@@ -172,7 +172,7 @@ fun ChartScreen(container: AppContainer, nav: NavController, symbol: String) {
             Text(symbol, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f))
             StatusBadge(
-                if (connected) "Broker connected" else "No connection",
+                if (connected) container.demo.label else "No connection",
                 if (connected) Tone.Positive else Tone.Neutral,
             )
         }

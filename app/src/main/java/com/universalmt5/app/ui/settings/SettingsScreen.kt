@@ -58,6 +58,24 @@ class SettingsViewModel(private val container: AppContainer) : BaseViewModel() {
         }
     }
 
+    val metaToken = androidx.compose.runtime.mutableStateOf("")
+    val metaAccount = androidx.compose.runtime.mutableStateOf("")
+
+    fun loadMeta() {
+        safeRun {
+            val cfg = container.settings.metaApiConfig()
+            metaToken.value = cfg.first
+            metaAccount.value = cfg.second
+        }
+    }
+
+    fun saveMetaApi() {
+        safeRun {
+            container.settings.setMetaApi(metaToken.value, metaAccount.value)
+            emitMessage("MetaApi saved. Restart the app to connect to the live broker.", isError = false)
+        }
+    }
+
     fun logout() {
         safeRun {
             container.session.logout()
@@ -75,6 +93,7 @@ fun SettingsScreen(container: AppContainer, user: UserOut, nav: NavController) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         vm.load()
         serverUrl = vm.baseUrl.value
+        vm.loadMeta()
     }
 
     if (confirmLogout) {
@@ -121,6 +140,23 @@ fun SettingsScreen(container: AppContainer, user: UserOut, nav: NavController) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        UmtCard {
+            SectionHeader("Live broker (MetaApi)", subtitle = "Connect a real MT5 account through the cloud")
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Enter your MetaApi API token and account id (from app.metaapi.cloud). When set, the terminal "
+                    + "connects to your live MT5 broker. Leave blank to use the built-in demo feed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            UmtTextField(vm.metaToken.value, { vm.metaToken.value = it }, "MetaApi API token")
+            Spacer(Modifier.height(12.dp))
+            UmtTextField(vm.metaAccount.value, { vm.metaAccount.value = it }, "MetaApi account id")
+            Spacer(Modifier.height(12.dp))
+            SecondaryButton("Save MetaApi connection", onClick = { vm.saveMetaApi() })
         }
 
         UmtCard {

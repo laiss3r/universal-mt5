@@ -10,10 +10,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.dependencies import enforce_rate_limit, get_current_user
+from app.core.dependencies import enforce_rate_limit, get_current_account
 from app.core.security import TokenError, decode_token
 from app.db.base import get_session
-from app.db.models import AuditLog, User
+from app.db.models import AuditLog, BrokerAccount
 from app.realtime import manager
 from app.schemas.audit import AuditLogOut
 from app.schemas.dashboard import DashboardSummary
@@ -31,12 +31,12 @@ async def websocket_endpoint(
         await ws.close(code=4401)
         return
     try:
-        payload = decode_token(raw, settings, "access")
+        payload = decode_token(raw, settings, "account")
     except TokenError:
         await ws.close(code=4401)
         return
-    user_id = payload["sub"]
-    await manager.connect(user_id, ws)
+    account_id = payload["sub"]
+    await manager.connect(account_id, ws)
     try:
         while True:
             raw_msg = await ws.receive_text()
@@ -49,27 +49,26 @@ async def websocket_endpoint(
     except WebSocketDisconnect:
         pass
     finally:
-        await manager.disconnect(user_id, ws)
+        await manager.disconnect(account_id, ws)
 
 
 @router.get("/dashboard", response_model=DashboardSummary, dependencies=[Depends(enforce_rate_limit)])
 async def dashboard(
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
-    account_id: str | None = None,
 ) -> DashboardSummary:
-    return await dashboard_service.build(session, user, active_account_id=account_id)
+    return await dashboard_service.build(session, account)
 
 
 @router.get("/audit/logs", response_model=list[AuditLogOut], dependencies=[Depends(enforce_rate_limit)])
 async def audit_logs(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = Query(default=100, ge=1, le=500),
     action: str | None = None,
 ) -> list[AuditLogOut]:
-    query = select(AuditLog).where(AuditLog.user_id == user.id)
+    query = select(AuditLog).where(AuditLog.account_id == account.id)
     if action:
         query = query.where(AuditLog.action == action)
     rows = (await session.execute(query.order_by(desc(AuditLog.created_at)).limit(limit))).scalars().all()

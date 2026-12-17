@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import enforce_rate_limit, get_current_account, get_current_user
+from app.core.dependencies import enforce_rate_limit, get_current_account
 from app.db.base import get_session
-from app.db.models import BrokerAccount, Position, User
+from app.db.models import BrokerAccount, Position
 from app.schemas.common import MessageOut
 from app.schemas.risk import RiskProfileIn, RiskProfileOut, RiskStatus
 from app.services import account_service, audit
@@ -65,7 +65,7 @@ async def update_profile(
     await audit.record(
         session,
         action="risk.update",
-        user_id=account.user_id,
+        account_id=account.id,
         resource_type="risk_profile",
         resource_id=profile.id,
         ip=_ip(request),
@@ -97,7 +97,7 @@ async def resume(
     await audit.record(
         session,
         action="risk.resume_trading",
-        user_id=account.user_id,
+        account_id=account.id,
         resource_type="account",
         resource_id=account.id,
         ip=_ip(request),
@@ -108,11 +108,10 @@ async def resume(
 
 @router.get("", dependencies=[Depends(enforce_rate_limit)])
 async def all_profiles(
-    user: Annotated[User, Depends(get_current_user)], session: Annotated[AsyncSession, Depends(get_session)]
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    ids = list(
-        (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user.id))).scalars().all()
-    )
+    ids = list((await session.execute(select(BrokerAccount.id).where(BrokerAccount.id == account.id))).scalars().all())
     if not ids:
         return []
     from app.db.models import RiskProfile

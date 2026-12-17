@@ -152,8 +152,8 @@ fun AccountDetailScreen(container: AppContainer, nav: NavController, accountId: 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(acc.name, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                            Text("${acc.broker.replace('_', ' ').replaceFirstChar { it.uppercase() }} · ${acc.account_login}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(acc.server, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${acc.broker.replace('_', ' ').replaceFirstChar { it.uppercase() }} · ${acc.account_type.replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(acc.currency + " · leverage " + acc.leverage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         StatusBadge(if (acc.status == "online") "Connected" else "Offline", if (acc.status == "online") Tone.Positive else Tone.Neutral)
                     }

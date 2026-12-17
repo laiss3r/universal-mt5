@@ -160,17 +160,17 @@ def test_ai_module_never_imports_execution_paths():
 
 
 async def test_analyze_endpoint_requires_candles(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     r = await client.post(
         "/api/v1/ai/analyze",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={"symbol": "EURUSD", "timeframe": "M15", "account_id": account["id"]},
     )
     assert r.status_code == 422 and "Not enough market data" in r.json()["detail"]
 
 
 async def test_analyze_endpoint_with_data(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     await ea_heartbeat(client, ea, account)
     candles = [
@@ -188,7 +188,7 @@ async def test_analyze_endpoint_with_data(client: AsyncClient, registered: dict)
     )
     r = await client.post(
         "/api/v1/ai/analyze",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={"symbol": "EURUSD", "timeframe": "M15", "account_id": account["id"], "question": "What is the trend?"},
     )
     assert r.status_code == 201, r.text
@@ -196,9 +196,9 @@ async def test_analyze_endpoint_with_data(client: AsyncClient, registered: dict)
     assert body["provider"] == "rule" and body["trend"] == "up"
     assert body["summary"].startswith("Q: What is the trend?")
     assert "never places" in body["disclaimer"]
-    history = (await client.get("/api/v1/ai/analyses", headers=registered["headers"])).json()
+    history = (await client.get("/api/v1/ai/analyses", headers=account["headers"])).json()
     assert len(history) == 1 and history[0]["symbol"] == "EURUSD"
-    cfg = (await client.get("/api/v1/ai/config", headers=registered["headers"])).json()
+    cfg = (await client.get("/api/v1/ai/config", headers=account["headers"])).json()
     assert cfg["external"] is False
     # Analysis must not create any trading command
-    assert (await client.get("/api/v1/trading/commands", headers=registered["headers"])).json() == []
+    assert (await client.get("/api/v1/trading/commands", headers=account["headers"])).json() == []

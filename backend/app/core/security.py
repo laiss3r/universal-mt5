@@ -14,7 +14,7 @@ from argon2.exceptions import InvalidHashError, VerifyMismatchError
 
 from app.core.config import Settings
 
-TokenType = Literal["access", "ea"]
+TokenType = Literal["account", "ea"]
 
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
@@ -68,11 +68,12 @@ def generate_refresh_token() -> tuple[str, str]:
     return raw, hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def create_access_token(user_id: str, settings: Settings) -> str:
+def create_account_token(account_id: str, settings: Settings) -> str:
+    """Token for the app to control an account. The credential (pairing secret) stays on-device."""
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
-        "sub": user_id,
-        "type": "access",
+        "sub": account_id,
+        "type": "account",
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.access_token_ttl_minutes)).timestamp()),
         "jti": secrets.token_hex(8),

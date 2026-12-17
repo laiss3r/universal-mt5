@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.security import (
     TokenError,
     constant_time_equals,
-    create_access_token,
+    create_account_token,
     create_ea_token,
     decode_token,
     generate_ea_secret,
@@ -40,21 +40,21 @@ def test_password_strength(p, ok):
     assert (validate_password_strength(p) is None) is ok
 
 
-def test_access_and_ea_tokens_are_typed_and_expiring():
-    tok = create_access_token("user-1", SETTINGS)
-    payload = decode_token(tok, SETTINGS, "access")
-    assert payload["sub"] == "user-1" and payload["type"] == "access"
+def test_account_and_ea_tokens_are_typed_and_expiring():
+    tok = create_account_token("user-1", SETTINGS)
+    payload = decode_token(tok, SETTINGS, "account")
+    assert payload["sub"] == "user-1" and payload["type"] == "account"
     with pytest.raises(TokenError):
         decode_token(tok, SETTINGS, "ea")
     ea = create_ea_token("acct-1", SETTINGS)
     assert decode_token(ea, SETTINGS, "ea")["sub"] == "acct-1"
     with pytest.raises(TokenError):
-        decode_token(ea, SETTINGS, "access")
+        decode_token(ea, SETTINGS, "account")
     with pytest.raises(TokenError):
-        decode_token(tok, Settings(jwt_secret="another-secret-another-secret-another"), "access")
+        decode_token(tok, Settings(jwt_secret="another-secret-another-secret-another"), "account")
     short = Settings(jwt_secret="x" * 40, access_token_ttl_minutes=-1)
     with pytest.raises(TokenError):
-        decode_token(create_access_token("u", short), short, "access")  # already expired
+        decode_token(create_account_token("u", short), short, "account")  # already expired
 
 
 def test_ea_secret_handling():

@@ -13,14 +13,14 @@ async def record(
     session: AsyncSession,
     *,
     action: str,
-    user_id: str | None = None,
+    account_id: str | None = None,
     resource_type: str = "",
     resource_id: str = "",
     detail: dict[str, Any] | None = None,
     ip: str = "",
 ) -> AuditLog:
     entry = AuditLog(
-        user_id=user_id,
+        account_id=account_id,
         action=action,
         resource_type=resource_type,
         resource_id=str(resource_id),

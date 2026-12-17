@@ -38,8 +38,6 @@ import com.universalmt5.app.ui.accounts.AccountDetailScreen
 import com.universalmt5.app.ui.accounts.AccountFormScreen
 import com.universalmt5.app.ui.accounts.AccountsScreen
 import com.universalmt5.app.ui.ai.AiScreen
-import com.universalmt5.app.ui.auth.LoginScreen
-import com.universalmt5.app.ui.auth.RegisterScreen
 import com.universalmt5.app.ui.dashboard.DashboardScreen
 import com.universalmt5.app.ui.risk.RiskScreen
 import com.universalmt5.app.ui.settings.SettingsScreen
@@ -49,16 +47,6 @@ import com.universalmt5.app.ui.strategies.StrategiesScreen
 import com.universalmt5.app.ui.theme.UmtColors
 import com.universalmt5.app.ui.trading.HistoryScreen
 import com.universalmt5.app.ui.trading.TradingScreen
-
-/** Authentication flow shown when no session exists. */
-@Composable
-fun RootNavHost(container: AppContainer) {
-    val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.LOGIN) {
-        composable(Routes.LOGIN) { LoginScreen(container, onRegister = { nav.navigate(Routes.REGISTER) }) }
-        composable(Routes.REGISTER) { RegisterScreen(container, onBack = { nav.popBackStack() }, onLoggedIn = { /* user state switches the root */ }) }
-    }
-}
 
 private data class Tab(val route: String, val label: Int, val icon: ImageVector, val activeIcon: ImageVector)
 

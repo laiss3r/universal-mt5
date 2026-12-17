@@ -17,8 +17,6 @@ data class AccountEntity(
     @PrimaryKey val id: String,
     val name: String,
     val broker: String,
-    val accountLogin: Long,
-    val server: String,
     val accountType: String,
     val currency: String,
     val leverage: Int,
@@ -36,13 +34,13 @@ data class AccountEntity(
     val createdAt: String,
 ) {
     fun toModel(): AccountOut = AccountOut(
-        id, name, broker, accountLogin, server, accountType, currency, leverage, status, eaSecretHint, lastHeartbeatAt, lastError,
+        id, name, broker, accountType, currency, leverage, status, eaSecretHint, lastHeartbeatAt, lastError,
         tradingEnabled, balance, equity, margin, freeMargin, openPositions, dayPnl, createdAt,
     )
 
     companion object {
         fun from(m: AccountOut) = AccountEntity(
-            m.id, m.name, m.broker, m.account_login, m.server, m.account_type, m.currency, m.leverage, m.status, m.ea_secret_hint,
+            m.id, m.name, m.broker, m.account_type, m.currency, m.leverage, m.status, m.ea_secret_hint,
             m.last_heartbeat_at, m.last_error, m.trading_enabled, m.balance, m.equity, m.margin, m.free_margin, m.open_positions,
             m.day_pnl, m.created_at,
         )

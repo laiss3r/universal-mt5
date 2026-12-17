@@ -44,7 +44,7 @@ SYMBOLS = [
 
 
 async def test_ea_auth_rejects_bad_secret(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     r = await client.post("/api/v1/ea/auth", json={"account_id": account["id"], "api_secret": "x" * 40})
     assert r.status_code == 401
     r = await client.post("/api/v1/ea/auth", json={"account_id": "does-not-exist", "api_secret": account["ea_secret"]})
@@ -52,7 +52,7 @@ async def test_ea_auth_rejects_bad_secret(client: AsyncClient, registered: dict)
 
 
 async def test_heartbeat_updates_account_and_anchors_day(client: AsyncClient, registered: dict, factory):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     hb = await ea_heartbeat(client, ea, account, balance=5000, equity=5100)
     assert hb["trading_enabled"] is True
@@ -61,28 +61,28 @@ async def test_heartbeat_updates_account_and_anchors_day(client: AsyncClient, re
 
     # Loss within the day: day_start_equity stays anchored at the first heartbeat of the day
     await ea_heartbeat(client, ea, account, balance=5000, equity=4800)
-    acc = (await client.get(f"/api/v1/accounts/{account['id']}", headers=registered["headers"])).json()
+    acc = (await client.get(f"/api/v1/accounts/{account['id']}", headers=account["headers"])).json()
     assert acc["status"] == "online"
     assert acc["equity"] == 4800
-    status = (await client.get(f"/api/v1/risk/{account['id']}/status", headers=registered["headers"])).json()
+    status = (await client.get(f"/api/v1/risk/{account['id']}/status", headers=account["headers"])).json()
     assert status["daily_loss_percent"] == pytest.approx(300 / 5100 * 100, rel=1e-3)  # 5.88% > 5% limit
     assert "Maximum daily loss" in " ".join(status["reasons"])
 
     # Equity snapshot recorded for the dashboard curve
-    dash = (await client.get("/api/v1/dashboard", headers=registered["headers"])).json()
+    dash = (await client.get("/api/v1/dashboard", headers=account["headers"])).json()
     assert len(dash["equity_curve"]) >= 1
     assert dash["equity_curve"][0]["equity"] in (5100.0, 4800.0)
 
 
 async def test_full_command_lifecycle(client: AsyncClient, registered: dict, factory):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
 
     order = await client.post(
         "/api/v1/trading/orders",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "symbol": "EURUSD",
@@ -126,7 +126,7 @@ async def test_full_command_lifecycle(client: AsyncClient, registered: dict, fac
         await client.post(f"/api/v1/ea/commands/{cmd['id']}/result", headers=ea, json={"status": "filled"})
     ).status_code == 409
 
-    mine = (await client.get(f"/api/v1/trading/commands/{cmd['id']}", headers=registered["headers"])).json()
+    mine = (await client.get(f"/api/v1/trading/commands/{cmd['id']}", headers=account["headers"])).json()
     assert mine["status"] == "filled" and mine["result"]["ticket"] == 987001
 
     # Position sync from EA, then history
@@ -151,12 +151,12 @@ async def test_full_command_lifecycle(client: AsyncClient, registered: dict, fac
         },
     )
     assert r.json()["synced"] == 1
-    positions = (await client.get("/api/v1/trading/positions", headers=registered["headers"])).json()
+    positions = (await client.get("/api/v1/trading/positions", headers=account["headers"])).json()
     assert len(positions) == 1 and positions[0]["net_profit"] == pytest.approx(8.8)
     # Second sync without the position removes it
     r = await client.post("/api/v1/ea/positions", headers=ea, json={"positions": []})
     assert r.json()["removed"] == 1
-    assert (await client.get("/api/v1/trading/positions", headers=registered["headers"])).json() == []
+    assert (await client.get("/api/v1/trading/positions", headers=account["headers"])).json() == []
 
     deals_payload = {
         "deals": [
@@ -176,19 +176,19 @@ async def test_full_command_lifecycle(client: AsyncClient, registered: dict, fac
     }
     assert (await client.post("/api/v1/ea/deals", headers=ea, json=deals_payload)).json()["inserted"] == 1
     assert (await client.post("/api/v1/ea/deals", headers=ea, json=deals_payload)).json()["duplicates"] == 1
-    history = (await client.get("/api/v1/trading/history", headers=registered["headers"])).json()
+    history = (await client.get("/api/v1/trading/history", headers=account["headers"])).json()
     assert len(history) == 1 and history[0]["net_profit"] == pytest.approx(-0.5)
 
 
 async def test_command_expiry(client: AsyncClient, registered: dict, factory, settings):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
     settings.command_ttl_seconds = 0
     order = await client.post(
         "/api/v1/trading/orders",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={"account_id": account["id"], "symbol": "EURUSD", "side": "buy", "volume": 0.1, "sl": 1.08, "tp": 1.09},
     )
     assert order.status_code == 201
@@ -198,14 +198,14 @@ async def test_command_expiry(client: AsyncClient, registered: dict, factory, se
     async with factory() as session:
         assert await command_service.expire_stale(session) == 1
         await session.commit()
-    assert (await client.get(f"/api/v1/trading/commands/{cmd_id}", headers=registered["headers"])).json()[
+    assert (await client.get(f"/api/v1/trading/commands/{cmd_id}", headers=account["headers"])).json()[
         "status"
     ] == "expired"
     assert (await client.get("/api/v1/ea/commands", headers=ea)).json() == []
 
 
 async def test_candles_and_market_overview(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     candles = [
         {
@@ -230,27 +230,27 @@ async def test_candles_and_market_overview(client: AsyncClient, registered: dict
         await client.get(
             "/api/v1/market/candles",
             params={"symbol": "EURUSD", "timeframe": "M15", "limit": 10},
-            headers=registered["headers"],
+            headers=account["headers"],
         )
     ).json()
     assert len(got) == 10 and got[0]["time"] == 1700000000 + 40 * 60
     assert [c["time"] for c in got] == sorted(c["time"] for c in got)
 
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
-    overview = (await client.get("/api/v1/market/symbols", headers=registered["headers"])).json()
+    overview = (await client.get("/api/v1/market/symbols", headers=account["headers"])).json()
     syms = {s["symbol"]: s for s in overview["symbols"]}
     assert syms["EURUSD"]["last_price"] == pytest.approx(1.0805 + 49 * 1e-4)
     assert syms["EURUSD"]["bid"] == 1.085 and syms["XAUUSD"]["digits"] == 2
-    info = (await client.get("/api/v1/market/symbols/EURUSD/info", headers=registered["headers"])).json()
+    info = (await client.get("/api/v1/market/symbols/EURUSD/info", headers=account["headers"])).json()
     assert info["tick_value"] == 1.0 and info["lot_step"] == 0.01
 
 
 async def test_ea_config_reflects_strategy_symbols(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     r = await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "RSI bot",

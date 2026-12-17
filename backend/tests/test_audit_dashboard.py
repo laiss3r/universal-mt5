@@ -18,32 +18,36 @@ async def test_security_headers_and_health(client: AsyncClient):
     assert r.headers["x-frame-options"] == "DENY"
 
 
-async def test_audit_trail_records_sensitive_actions(client: AsyncClient, registered: dict, second_user: dict):
-    account = await make_account(client, registered["headers"])
+async def test_audit_trail_records_sensitive_actions(client: AsyncClient, second_user: dict):
+    account = await make_account(client)
     await client.post("/api/v1/ea/auth", json={"account_id": account["id"], "api_secret": account["ea_secret"]})
-    await client.post(f"/api/v1/accounts/{account['id']}/rotate-secret", headers=registered["headers"])
-    await client.post("/api/v1/trading/emergency-stop", headers=registered["headers"], json={})
-    logs = (await client.get("/api/v1/audit/logs", headers=registered["headers"])).json()
+    await client.post(f"/api/v1/accounts/{account['id']}/rotate-secret", headers=account["headers"])
+    await client.post("/api/v1/trading/emergency-stop", headers=account["headers"], json={})
+    logs = (await client.get("/api/v1/audit/logs", headers=account["headers"])).json()
     actions = {row["action"] for row in logs}
-    assert {"auth.register", "account.create", "account.rotate_secret", "trading.emergency_stop", "ea.auth"} <= actions
+    assert {"account.pair", "account.rotate_secret", "trading.emergency_stop", "ea.auth"} <= actions
     # Secrets never appear in audit details
     assert account["ea_secret"] not in str(logs)
-    # Audit logs are private per user
+    # Audit logs are private per account: the other account sees only its own pairing/token events.
     other = (await client.get("/api/v1/audit/logs", headers=second_user["headers"])).json()
-    assert all(row["action"] == "auth.register" for row in other)
+    assert other and all(row["account_id"] == second_user["id"] for row in other)
+    assert "ea.auth" not in {row["action"] for row in other}
+    assert "account.rotate_secret" not in {row["action"] for row in other}
     # Filter by action
-    only = (await client.get("/api/v1/audit/logs", params={"action": "ea.auth"}, headers=registered["headers"])).json()
+    only = (await client.get("/api/v1/audit/logs", params={"action": "ea.auth"}, headers=account["headers"])).json()
     assert all(row["action"] == "ea.auth" for row in only) and len(only) == 1
 
 
-async def test_dashboard_without_accounts(client: AsyncClient, registered: dict):
-    dash = (await client.get("/api/v1/dashboard", headers=registered["headers"])).json()
-    assert dash["accounts"] == [] and dash["active_account"] is None
+async def test_dashboard_for_fresh_account(client: AsyncClient):
+    account = await make_account(client)
+    dash = (await client.get("/api/v1/dashboard", headers=account["headers"])).json()
+    # Single-account dashboard: the paired account, no positions, no market data yet.
+    assert dash["active_account"]["id"] == account["id"]
     assert dash["positions"]["open_positions"] == 0 and dash["equity_curve"] == [] and dash["market"] == []
 
 
-async def test_dashboard_with_live_account(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+async def test_dashboard_with_live_account(client: AsyncClient):
+    account = await make_account(client)
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account, balance=1000, equity=1012.5)
@@ -81,7 +85,7 @@ async def test_dashboard_with_live_account(client: AsyncClient, registered: dict
     await client.post(
         "/api/v1/ea/candles", headers=ea, json={"symbol": "EURUSD", "timeframe": "M15", "candles": candles}
     )
-    dash = (await client.get("/api/v1/dashboard", headers=registered["headers"])).json()
+    dash = (await client.get("/api/v1/dashboard", headers=account["headers"])).json()
     assert dash["active_account"]["id"] == account["id"]
     assert dash["active_account"]["equity"] == 1012.5 and dash["active_account"]["open_positions"] == 2
     assert (
@@ -98,8 +102,9 @@ async def test_dashboard_with_live_account(client: AsyncClient, registered: dict
     assert eurusd["last_price"] == 1.0815 and eurusd["last_change"] == pytest.approx(0.0015)
 
 
-async def test_validation_errors_have_stable_shape(client: AsyncClient, registered: dict):
-    r = await client.post("/api/v1/accounts", json={"name": "x"}, headers=registered["headers"])
+async def test_validation_errors_have_stable_shape(client: AsyncClient):
+    account = await make_account(client)
+    r = await client.post("/api/v1/auth/pair", json={"name": "x"})
     assert r.status_code == 422 and r.json()["code"] == "validation_error"
-    r = await client.get("/api/v1/accounts/does-not-exist", headers=registered["headers"])
-    assert r.status_code == 403 and r.json()["code"] == "forbidden"
+    r = await client.get("/api/v1/accounts/does-not-exist", headers=account["headers"])
+    assert r.status_code in (401, 404)

@@ -33,8 +33,6 @@ async def authenticate(
         raise Unauthorized("Invalid account id or API secret")
     if not constant_time_equals(account.ea_secret_hash, hash_ea_secret(req.api_secret)):
         raise Unauthorized("Invalid account id or API secret")
-    if account.account_login and account.account_login != 0:
-        pass  # login is informational; the secret is the credential
     session.add(
         EaSession(
             account_id=account.id, ip=ip[:64], terminal=req.terminal[:200], client_version=req.client_version[:32]
@@ -47,13 +45,11 @@ async def authenticate(
     resp = EaAuthResponse(
         token=create_ea_token(account.id, settings),
         expires_in=settings.ea_token_ttl_minutes * 60,
-        account_login=account.account_login,
-        server=account.server,
         account_currency=account.currency,
         poll_interval_ms=settings.ea_poll_interval_ms,
         sync_interval_seconds=settings.ea_sync_interval_seconds,
     )
-    return resp, account.user_id
+    return resp, account.id
 
 
 async def heartbeat(

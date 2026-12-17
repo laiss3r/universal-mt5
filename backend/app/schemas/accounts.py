@@ -11,41 +11,25 @@ BrokerName = Literal["deriv", "exness", "xm", "ic_markets", "pepperstone", "othe
 AccountType = Literal["demo", "real", "contest"]
 
 
-class AccountCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=80)
-    broker: BrokerName = "other"
-    account_login: int = Field(gt=0)
-    server: str = Field(min_length=2, max_length=120)
-    account_type: AccountType = "demo"
-    currency: str = Field(default="USD", min_length=3, max_length=8)
-    leverage: int = Field(default=0, ge=0)
-
-    @field_validator("server", "currency")
-    @classmethod
-    def _strip_upper(cls, v: str) -> str:
-        return v.strip()
-
-    @field_validator("currency")
-    @classmethod
-    def _upper(cls, v: str) -> str:
-        return v.upper()
-
-
 class AccountUpdate(BaseModel):
+    """Display metadata only — login credentials (MT5 account/password/server) stay on-device."""
+
     name: str | None = Field(default=None, min_length=2, max_length=80)
     broker: BrokerName | None = None
     account_type: AccountType | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=8)
     leverage: int | None = Field(default=None, ge=0)
-    server: str | None = Field(default=None, min_length=2, max_length=120)
+
+    @field_validator("currency")
+    @classmethod
+    def _upper(cls, v: str | None) -> str | None:
+        return v.upper().strip() if v else v
 
 
 class AccountOut(OrmModel):
     id: str
     name: str
     broker: str
-    account_login: int
-    server: str
     account_type: str
     currency: str
     leverage: int
@@ -64,6 +48,6 @@ class AccountOut(OrmModel):
 
 
 class AccountWithSecret(AccountOut):
-    """Returned exactly once, when the account is created or the secret is rotated."""
+    """Returned exactly once, when the account is paired or the secret is rotated."""
 
     ea_secret: str

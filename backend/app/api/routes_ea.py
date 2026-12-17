@@ -49,11 +49,11 @@ async def auth(
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> EaAuthResponse:
-    resp, user_id = await ea_service.authenticate(session, req, settings, ip=_ip(request))
+    resp, account_id = await ea_service.authenticate(session, req, settings, ip=_ip(request))
     await audit.record(
         session,
         action="ea.auth",
-        user_id=user_id,
+        account_id=account_id,
         resource_type="account",
         resource_id=req.account_id,
         detail={"terminal": req.terminal, "version": req.client_version},
@@ -98,7 +98,7 @@ async def heartbeat(
     resp = await ea_service.heartbeat(session, account, req, settings)
     await session.commit()
     await manager.publish(
-        account.user_id,
+        account.id,
         "account.updated",
         {
             "id": account.id,
@@ -140,7 +140,7 @@ async def command_result(
     await audit.record(
         session,
         action="ea.command_result",
-        user_id=cmd.user_id,
+        account_id=cmd.account_id,
         resource_type="command",
         resource_id=cmd.id,
         detail={"status": cmd.status, "retcode": result.retcode},
@@ -148,7 +148,7 @@ async def command_result(
     await session.commit()
     await session.refresh(cmd)
     await manager.publish(
-        cmd.user_id,
+        cmd.account_id,
         "command.updated",
         {
             "id": cmd.id,
@@ -172,9 +172,7 @@ async def sync_positions(
 ) -> dict[str, Any]:
     result = await ea_service.sync_positions(session, account, payload.positions)
     await session.commit()
-    await manager.publish(
-        account.user_id, "positions.updated", {"account_id": account.id, "count": len(payload.positions)}
-    )
+    await manager.publish(account.id, "positions.updated", {"account_id": account.id, "count": len(payload.positions)})
     return result
 
 
@@ -187,9 +185,7 @@ async def sync_deals(
     result = await ea_service.sync_deals(session, account, payload.deals)
     await session.commit()
     if result["inserted"]:
-        await manager.publish(
-            account.user_id, "history.updated", {"account_id": account.id, "inserted": result["inserted"]}
-        )
+        await manager.publish(account.id, "history.updated", {"account_id": account.id, "inserted": result["inserted"]})
     return result
 
 
@@ -202,7 +198,7 @@ async def sync_candles(
     inserted = await market_service.upsert_candles(session, account.id, payload)
     await session.commit()
     await manager.publish(
-        account.user_id,
+        account.id,
         "candles.updated",
         {
             "account_id": account.id,
@@ -235,5 +231,5 @@ async def disconnect(
     account.status = "offline"
     account.last_heartbeat_at = utcnow()
     await session.commit()
-    await manager.publish(account.user_id, "account.updated", {"id": account.id, "status": "offline"})
+    await manager.publish(account.id, "account.updated", {"id": account.id, "status": "offline"})
     return MessageOut(message="Disconnected")

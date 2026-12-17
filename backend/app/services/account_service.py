@@ -1,4 +1,4 @@
-"""Broker account management: creation with EA secrets, activation, rotation, deletion."""
+"""Account management: pairing metadata, rotation, deletion. No login credentials are stored."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Conflict
 from app.core.security import generate_ea_secret, hash_ea_secret, secret_hint
 from app.core.utc import utcnow
-from app.db.models import BrokerAccount, Deal, EaSession, Position, RiskProfile, User
-from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, AccountWithSecret
+from app.db.models import BrokerAccount, Deal, EaSession, Position, RiskProfile
+from app.schemas.accounts import AccountOut, AccountUpdate, AccountWithSecret
 
 
 async def get_profile(session: AsyncSession, account_id: str) -> RiskProfile:
@@ -23,45 +23,10 @@ async def get_profile(session: AsyncSession, account_id: str) -> RiskProfile:
     return profile
 
 
-async def create_account(session: AsyncSession, user: User, req: AccountCreate) -> tuple[BrokerAccount, str]:
-    dup = await session.scalar(
-        select(BrokerAccount).where(
-            BrokerAccount.user_id == user.id,
-            BrokerAccount.account_login == req.account_login,
-            func.lower(BrokerAccount.server) == req.server.lower(),
-        )
-    )
-    if dup is not None:
-        raise Conflict("An account with this login and server already exists")
-    secret = generate_ea_secret()
-    account = BrokerAccount(
-        user_id=user.id,
-        name=req.name.strip(),
-        broker=req.broker,
-        account_login=req.account_login,
-        server=req.server.strip(),
-        account_type=req.account_type,
-        currency=req.currency.upper(),
-        leverage=req.leverage,
-        ea_secret_hash=hash_ea_secret(secret),
-        ea_secret_hint=secret_hint(secret),
-    )
-    session.add(account)
-    await session.flush()
-    session.add(RiskProfile(account_id=account.id))
-    await session.flush()
-    if user.active_account_id is None:
-        user.active_account_id = account.id
-        await session.flush()
-    return account, secret
-
-
 async def update_account(session: AsyncSession, account: BrokerAccount, req: AccountUpdate) -> BrokerAccount:
     data = req.model_dump(exclude_unset=True)
     if "currency" in data and data["currency"]:
         data["currency"] = data["currency"].upper()
-    if "server" in data and data["server"]:
-        data["server"] = data["server"].strip()
     for key, value in data.items():
         setattr(account, key, value)
     account.updated_at = utcnow()
@@ -69,7 +34,7 @@ async def update_account(session: AsyncSession, account: BrokerAccount, req: Acc
     return account
 
 
-async def delete_account(session: AsyncSession, user: User, account: BrokerAccount) -> None:
+async def delete_account(session: AsyncSession, account: BrokerAccount) -> None:
     open_positions = await session.scalar(
         select(func.count()).select_from(Position).where(Position.account_id == account.id)
     )
@@ -77,18 +42,7 @@ async def delete_account(session: AsyncSession, user: User, account: BrokerAccou
         raise Conflict("Close all open positions before deleting this account")
     await session.execute(EaSession.__table__.delete().where(EaSession.__table__.c.account_id == account.id))
     await session.delete(account)
-    if user.active_account_id == account.id:
-        user.active_account_id = None
     await session.flush()
-
-
-async def activate(session: AsyncSession, user: User, account_id: str) -> BrokerAccount:
-    account = await session.get(BrokerAccount, account_id)
-    if account is None or account.user_id != user.id:
-        raise NotFound("Account not found")
-    user.active_account_id = account.id
-    await session.flush()
-    return account
 
 
 async def rotate_secret(session: AsyncSession, account: BrokerAccount) -> str:
@@ -96,7 +50,7 @@ async def rotate_secret(session: AsyncSession, account: BrokerAccount) -> str:
     account.ea_secret_hash = hash_ea_secret(secret)
     account.ea_secret_hint = secret_hint(secret)
     account.updated_at = utcnow()
-    # Old EA tokens remain valid until expiry, but the next re-authentication will fail without the new secret.
+    # Old EA/app tokens remain valid until expiry, but re-authentication needs the new secret.
     await session.execute(EaSession.__table__.delete().where(EaSession.__table__.c.account_id == account.id))
     await session.flush()
     return secret
@@ -132,8 +86,6 @@ async def to_out(
         "id": account.id,
         "name": account.name,
         "broker": account.broker,
-        "account_login": account.account_login,
-        "server": account.server,
         "account_type": account.account_type,
         "currency": account.currency,
         "leverage": account.leverage,
@@ -155,28 +107,11 @@ async def to_out(
     return AccountOut(**base)
 
 
-async def list_accounts(session: AsyncSession, user: User) -> list[AccountOut]:
-    rows = (
-        (
-            await session.execute(
-                select(BrokerAccount).where(BrokerAccount.user_id == user.id).order_by(BrokerAccount.created_at)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return [await to_out(session, a) for a in rows]
-
-
 __all__ = [
-    "create_account",
     "update_account",
     "delete_account",
-    "activate",
     "rotate_secret",
     "set_trading_enabled",
     "to_out",
-    "list_accounts",
     "get_profile",
-    "Validation",
 ]

@@ -10,7 +10,7 @@ from app.schemas.common import OrmModel
 
 class AuditLogOut(OrmModel):
     id: str
-    user_id: str | None
+    account_id: str | None
     action: str
     resource_type: str
     resource_id: str

@@ -2,9 +2,9 @@ package com.universalmt5.app.data.remote
 
 import android.content.Context
 import com.universalmt5.app.BuildConfig
-import com.universalmt5.app.data.local.SecureTokenStore
+import com.universalmt5.app.data.local.LocalAccountStore
 import com.universalmt5.app.data.local.SettingsStore
-import com.universalmt5.app.data.local.TokenStore
+import com.universalmt5.app.data.local.SecureLocalAccountStore
 import com.universalmt5.app.data.remote.api.AccountApi
 import com.universalmt5.app.data.remote.api.AiApi
 import com.universalmt5.app.data.remote.api.AuthApi
@@ -27,10 +27,10 @@ class NetworkModule(
     context: Context,
     val settings: SettingsStore,
     private val json: Json = AppJson,
-    tokenStoreOverride: TokenStore? = null,
+    accountStoreOverride: LocalAccountStore? = null,
     enableLogging: Boolean = BuildConfig.DEBUG_HTTP,
 ) {
-    val tokenStore: TokenStore = tokenStoreOverride ?: SecureTokenStore(context)
+    val accountStore: LocalAccountStore = accountStoreOverride ?: SecureLocalAccountStore(context)
 
     /** The interceptor/authenticator only see this delegate; SessionManager is attached right after construction. */
     private class DelegatingTokenProvider : TokenProvider {
@@ -69,7 +69,7 @@ class NetworkModule(
     val aiApi: AiApi = retrofit.create(AiApi::class.java)
     val dashboardApi: DashboardApi = retrofit.create(DashboardApi::class.java)
 
-    val session = SessionManager(tokenStore, { authApi }, json = json).also { provider.inner = it }
+    val session = SessionManager(accountStore, { authApi }).also { provider.inner = it }
 
     /** Must be called whenever the server URL changes so new requests target the new host. */
     fun onBaseUrlChanged(url: String) {

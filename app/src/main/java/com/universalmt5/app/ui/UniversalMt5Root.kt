@@ -14,46 +14,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.universalmt5.app.data.model.UserOut
 import com.universalmt5.app.data.remote.SessionEvent
 import com.universalmt5.app.di.AppContainer
+import com.universalmt5.app.ui.accounts.AccountFormScreen
 import com.universalmt5.app.ui.navigation.MainNavHost
-import com.universalmt5.app.ui.navigation.RootNavHost
 import com.universalmt5.app.ui.theme.UmtColors
 
 /**
- * Decides between the authentication flow and the signed-in shell, keeps the live socket in sync
- * with the session, and reacts to session-loss events emitted by the session manager.
+ * Local-first root. There is no sign-in screen and no cloud login: the app opens straight to the
+ * dashboard when a trading account is stored on-device, or to an MT5-style "connect account" form on
+ * first run. Authentication to the backend happens quietly with the on-device pairing secret.
  */
 @Composable
 fun UniversalMt5Root(container: AppContainer, user: UserOut?) {
     val session = container.session
+    val activeAccount by session.activeAccount.collectAsStateWithLifecycle()
     var restoring by remember { mutableStateOf(true) }
-    var bootError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        // Attempt to restore a previous session; a missing refresh token means a clean sign-out.
-        val restored = runCatching { session.restore() }.getOrDefault(false)
+        runCatching { session.restore() }
         restoring = false
     }
 
-    LaunchedEffect(user?.id) {
-        if (user != null) {
-            bootError = null
-            container.live.start()
-        } else {
-            container.live.stop()
-        }
+    LaunchedEffect(activeAccount?.accountId) {
+        if (activeAccount != null) container.live.start() else container.live.stop()
     }
 
     LaunchedEffect(Unit) {
         session.events.collect { event ->
             when (event) {
-                is SessionEvent.SessionLost -> {
-                    container.live.stop()
-                    runCatching { container.clearUserData() }
-                }
-                is SessionEvent.LoggedOut -> {
+                is SessionEvent.SessionLost, is SessionEvent.SignedOut -> {
                     container.live.stop()
                     runCatching { container.clearUserData() }
                 }
@@ -67,8 +61,26 @@ fun UniversalMt5Root(container: AppContainer, user: UserOut?) {
             restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = UmtColors.Brand, strokeWidth = 2.5.dp)
             }
-            user == null -> RootNavHost(container)
-            else -> MainNavHost(container, user)
+            activeAccount == null -> FirstRunConnect(container)
+            else -> MainNavHost(container, user ?: activeAccount!!.toUserShim())
+        }
+    }
+}
+
+private fun com.universalmt5.app.data.local.LocalAccount.toUserShim(): UserOut = UserOut(
+    id = accountId,
+    display_name = name,
+    email = "MT5 $accountLogin @ $server",
+    active_account_id = accountId,
+)
+
+/** First-run: connect an MT5 account (stored locally). No cloud account is created. */
+@Composable
+private fun FirstRunConnect(container: AppContainer) {
+    val nav = rememberNavController()
+    NavHost(navController = nav, startDestination = "connect") {
+        composable("connect") {
+            AccountFormScreen(container, nav, editId = null)
         }
     }
 }

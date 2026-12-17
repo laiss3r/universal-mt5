@@ -11,7 +11,6 @@ import com.universalmt5.app.data.local.PositionEntity
 import com.universalmt5.app.data.local.StrategyDao
 import com.universalmt5.app.data.local.StrategyEntity
 import com.universalmt5.app.data.local.toEntity
-import com.universalmt5.app.data.model.AccountCreateRequest
 import com.universalmt5.app.data.model.AccountOut
 import com.universalmt5.app.data.model.AnalysisRequest
 import com.universalmt5.app.data.model.AnalysisResult
@@ -69,19 +68,17 @@ suspend fun <T> apiCall(block: suspend () -> T): T = try {
 }
 
 class AccountRepository(private val api: AccountApi, private val dao: AccountDao) {
+    /** Cached backend state for the active account (the token is account-scoped). */
     val accounts: Flow<List<AccountOut>> = dao.observeAll().map { list -> list.map(AccountEntity::toModel) }
 
     suspend fun refresh() {
-        val remote = apiCall { api.list() }
-        dao.upsertAll(remote.map(AccountEntity::from))
-        dao.deleteNotIn(remote.map { it.id })
+        val remote = apiCall { api.me() }
+        dao.upsertAll(listOf(AccountEntity.from(remote)))
     }
 
     suspend fun get(id: String): AccountOut = apiCall { api.get(id) }.also { dao.upsertAll(listOf(AccountEntity.from(it))) }
-    suspend fun create(body: AccountCreateRequest): AccountOut = apiCall { api.create(body) }.also { refresh() }
     suspend fun update(id: String, body: JsonObject): AccountOut = apiCall { api.update(id, body) }.also { refresh() }
     suspend fun delete(id: String) = apiCall { api.delete(id) }.also { refresh() }
-    suspend fun activate(id: String): AccountOut = apiCall { api.activate(id) }.also { refresh() }
     suspend fun rotateSecret(id: String): AccountOut = apiCall { api.rotateSecret(id) }
     suspend fun setTrading(id: String, enabled: Boolean): AccountOut = apiCall { api.setTrading(id, enabled) }.also { refresh() }
     suspend fun eaSessions(id: String): List<EaSessionOut> = apiCall { api.eaSessions(id) }

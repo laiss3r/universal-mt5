@@ -1,8 +1,11 @@
 package com.universalmt5.app.data.remote.api
 
-import com.universalmt5.app.data.model.AccountCreateRequest
 import com.universalmt5.app.data.model.ApiError
 import com.universalmt5.app.data.model.AccountOut
+import com.universalmt5.app.data.model.AccountToken
+import com.universalmt5.app.data.model.PairRequest
+import com.universalmt5.app.data.model.PairResponse
+import com.universalmt5.app.data.model.TokenRequest
 import com.universalmt5.app.data.model.AnalysisRequest
 import com.universalmt5.app.data.model.AnalysisResult
 import com.universalmt5.app.data.model.AiAnalysisOut
@@ -15,23 +18,16 @@ import com.universalmt5.app.data.model.DealOut
 import com.universalmt5.app.data.model.EaSessionOut
 import com.universalmt5.app.data.model.EmergencyStopRequest
 import com.universalmt5.app.data.model.HistorySummary
-import com.universalmt5.app.data.model.LoginRequest
-import com.universalmt5.app.data.model.LogoutRequest
 import com.universalmt5.app.data.model.MessageOut
 import com.universalmt5.app.data.model.ModifyPositionRequest
 import com.universalmt5.app.data.model.OrderRequest
 import com.universalmt5.app.data.model.PositionOut
-import com.universalmt5.app.data.model.RefreshRequest
-import com.universalmt5.app.data.model.RegisterRequest
 import com.universalmt5.app.data.model.RiskProfileOut
 import com.universalmt5.app.data.model.RiskStatus
-import com.universalmt5.app.data.model.SessionOut
 import com.universalmt5.app.data.model.StrategyCreateRequest
 import com.universalmt5.app.data.model.StrategyOut
 import com.universalmt5.app.data.model.StrategyTypeOut
 import com.universalmt5.app.data.model.SymbolInfoOut
-import com.universalmt5.app.data.model.TokenPair
-import com.universalmt5.app.data.model.UserOut
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import retrofit2.Response
@@ -44,39 +40,21 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-/** Auth endpoints. `Response` wrappers let callers distinguish 401 (bad credentials) from other failures. */
+/** Local-first auth: pair a trading account, then exchange its on-device secret for a token. */
 interface AuthApi {
-    @POST("auth/register")
-    suspend fun register(@Body body: RegisterRequest): Response<TokenPair>
+    @POST("auth/pair")
+    suspend fun pair(@Body body: PairRequest): Response<PairResponse>
 
-    @POST("auth/login")
-    suspend fun login(@Body body: LoginRequest): Response<TokenPair>
-
-    @POST("auth/refresh")
-    suspend fun refresh(@Body body: RefreshRequest): Response<TokenPair>
-
-    @POST("auth/logout")
-    suspend fun logout(@Body body: LogoutRequest): MessageOut
+    @POST("auth/token")
+    suspend fun token(@Body body: TokenRequest): Response<AccountToken>
 
     @GET("auth/me")
-    suspend fun me(): UserOut
-
-    @PUT("auth/me")
-    suspend fun updateMe(@Body body: JsonObject): UserOut
-
-    @GET("auth/sessions")
-    suspend fun sessions(): List<SessionOut>
-
-    @DELETE("auth/sessions/{id}")
-    suspend fun revokeSession(@Path("id") id: String): MessageOut
+    suspend fun me(): AccountOut
 }
 
 interface AccountApi {
-    @GET("accounts")
-    suspend fun list(): List<AccountOut>
-
-    @POST("accounts")
-    suspend fun create(@Body body: AccountCreateRequest): AccountOut
+    @GET("accounts/me")
+    suspend fun me(): AccountOut
 
     @GET("accounts/{id}")
     suspend fun get(@Path("id") id: String): AccountOut
@@ -86,9 +64,6 @@ interface AccountApi {
 
     @DELETE("accounts/{id}")
     suspend fun delete(@Path("id") id: String): MessageOut
-
-    @POST("accounts/{id}/activate")
-    suspend fun activate(@Path("id") id: String): AccountOut
 
     @POST("accounts/{id}/rotate-secret")
     suspend fun rotateSecret(@Path("id") id: String): AccountOut

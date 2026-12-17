@@ -202,7 +202,7 @@ async def _seed_candles(client, ea, closes, symbol="EURUSD", timeframe="M15"):
 
 
 async def test_runner_creates_order_in_demo_mode(client: AsyncClient, registered: dict, factory, settings):
-    account, ea = await make_account(client, registered["headers"]), None
+    account, ea = await make_account(client, None), None
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
@@ -210,7 +210,7 @@ async def test_runner_creates_order_in_demo_mode(client: AsyncClient, registered
     await _seed_candles(client, ea, closes)
     r = await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "MA bot",
@@ -232,9 +232,9 @@ async def test_runner_creates_order_in_demo_mode(client: AsyncClient, registered
     again = await runner.run_once()
     assert again["orders"] == 0
 
-    cmds = (await client.get("/api/v1/trading/commands", headers=registered["headers"])).json()
+    cmds = (await client.get("/api/v1/trading/commands", headers=account["headers"])).json()
     assert any(c["source"] == f"strategy:{sid}" and c["is_automated"] for c in cmds)
-    strat = (await client.get(f"/api/v1/strategies/{sid}", headers=registered["headers"])).json()
+    strat = (await client.get(f"/api/v1/strategies/{sid}", headers=account["headers"])).json()
     assert strat["last_signal"]["side"] == "buy", strat
     assert strat["stats"].get("orders") == 1, strat["stats"]
 
@@ -246,14 +246,14 @@ async def test_runner_creates_order_in_demo_mode(client: AsyncClient, registered
         headers=ea,
         json={"status": "filled", "ticket": 1, "price": 1.1, "retcode": "10009"},
     )
-    bt = await client.post(f"/api/v1/strategies/{sid}/backtest", headers=registered["headers"])
+    bt = await client.post(f"/api/v1/strategies/{sid}/backtest", headers=account["headers"])
     assert bt.status_code == 200 and bt.json()["bars"] == 71 and bt.json()["trades"] >= 0
 
 
 async def test_runner_skips_live_mode_on_real_account_and_shadow_records_only(
     client: AsyncClient, registered: dict, factory, settings
 ):
-    account = await make_account(client, registered["headers"], account_type="real")
+    account = await make_account(client, None, account_type="real")
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
@@ -261,7 +261,7 @@ async def test_runner_skips_live_mode_on_real_account_and_shadow_records_only(
     # demo mode on a real account -> skipped
     r = await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "Demo-only",
@@ -276,13 +276,13 @@ async def test_runner_skips_live_mode_on_real_account_and_shadow_records_only(
     runner = StrategyRunner(factory, settings)
     counts = await runner.run_once()
     assert counts["orders"] == 0 and counts["skipped"] == 1
-    strat = (await client.get(f"/api/v1/strategies/{sid}", headers=registered["headers"])).json()
+    strat = (await client.get(f"/api/v1/strategies/{sid}", headers=account["headers"])).json()
     assert strat["last_signal"]["side"] == "buy"
 
     # shadow mode: recorded, never executed
     r = await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "Shadow",
@@ -293,13 +293,13 @@ async def test_runner_skips_live_mode_on_real_account_and_shadow_records_only(
         },
     )
     assert (await runner.run_once())["skipped"] >= 0
-    cmds = (await client.get("/api/v1/trading/commands", headers=registered["headers"])).json()
+    cmds = (await client.get("/api/v1/trading/commands", headers=account["headers"])).json()
     assert cmds == []
 
     # live mode on a real account executes (explicitly allowed) but still passes the risk gate
     r = await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "Live",
@@ -314,17 +314,17 @@ async def test_runner_skips_live_mode_on_real_account_and_shadow_records_only(
 
 
 async def test_runner_respects_trading_disabled(client: AsyncClient, registered: dict, factory, settings):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     ea = await ea_auth(client, account)
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
     await _seed_candles(client, ea, [1.0] * 70 + [1.01])
     await client.post(
-        "/api/v1/trading/emergency-stop", headers=registered["headers"], json={"account_id": account["id"]}
+        "/api/v1/trading/emergency-stop", headers=account["headers"], json={"account_id": account["id"]}
     )
     await client.post(
         "/api/v1/strategies",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={
             "account_id": account["id"],
             "name": "Halted",
@@ -337,12 +337,12 @@ async def test_runner_respects_trading_disabled(client: AsyncClient, registered:
     )
     counts = await StrategyRunner(factory, settings).run_once()
     assert counts["orders"] == 0 and counts["rejected"] == 1
-    assert (await client.get("/api/v1/trading/commands", headers=registered["headers"])).json() == []
+    assert (await client.get("/api/v1/trading/commands", headers=account["headers"])).json() == []
 
 
 async def test_strategy_crud_and_types(client: AsyncClient, registered: dict):
-    h = registered["headers"]
-    account = await make_account(client, h)
+    account = await make_account(client, None)
+    h = account["headers"]
     types = (await client.get("/api/v1/strategies/types", headers=h)).json()
     assert {t["type"] for t in types} == {
         "ma_cross",

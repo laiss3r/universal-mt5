@@ -1,140 +1,185 @@
 package com.universalmt5.app.data.remote
 
-import com.universalmt5.app.data.local.TokenStore
-import com.universalmt5.app.data.remote.api.ApiException
-import com.universalmt5.app.data.model.LoginRequest
-import com.universalmt5.app.data.model.LogoutRequest
-import com.universalmt5.app.data.model.RefreshRequest
-import com.universalmt5.app.data.model.RegisterRequest
-import com.universalmt5.app.data.model.TokenPair
+import com.universalmt5.app.data.local.LocalAccount
+import com.universalmt5.app.data.local.LocalAccountStore
+import com.universalmt5.app.data.model.AccountToken
+import com.universalmt5.app.data.model.PairRequest
+import com.universalmt5.app.data.model.PairResponse
+import com.universalmt5.app.data.model.TokenRequest
 import com.universalmt5.app.data.model.UserOut
+import com.universalmt5.app.data.remote.api.ApiException
+import com.universalmt5.app.data.remote.api.AuthApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
+import java.util.UUID
 
 sealed interface SessionEvent {
     data class SessionLost(val reason: String) : SessionEvent
-    data class LoginSucceeded(val user: UserOut) : SessionEvent
-    data object LoggedOut : SessionEvent
+    data class AccountReady(val account: LocalAccount) : SessionEvent
+    data object SignedOut : SessionEvent
 }
 
-/** Owns the session lifecycle; also serves as the [TokenProvider] for OkHttp. */
+/**
+ * Local-first session. There is no cloud login: the app signs in to a trading account using the
+ * pairing secret stored on-device (like an MT5 terminal's saved account login) and exchanges it for
+ * a short-lived account token. The active [LocalAccount] is the identity.
+ */
 class SessionManager(
-    private val tokens: TokenStore,
-    private val authApi: () -> com.universalmt5.app.data.remote.api.AuthApi,
+    private val store: LocalAccountStore,
+    private val authApi: () -> AuthApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val json: Json = AppJson,
 ) : TokenProvider {
-    private val _user = MutableStateFlow(tokens.userJson()?.let { runCatching { json.decodeFromString<UserOut>(it) }.getOrNull() })
+    private val _activeAccount = MutableStateFlow(store.active())
+    val activeAccount: StateFlow<LocalAccount?> = _activeAccount.asStateFlow()
+
+    /** Display shim derived from the active local account (screens read id/name/email). */
+    private val _user = MutableStateFlow(_activeAccount.value?.toUserShim())
     val user: StateFlow<UserOut?> = _user.asStateFlow()
-    val isLoggedIn: StateFlow<Boolean> = _user.map { it != null }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, _user.value != null)
 
     private val _events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<SessionEvent> = _events.asSharedFlow()
 
+    @Volatile private var cachedToken: String? = null
     private val refreshMutex = Mutex()
-    private var inFlightRefresh: Deferred<String?>? = null
+    private var inFlight: Deferred<String?>? = null
 
-    suspend fun login(email: String, password: String): Result<UserOut> {
-        val response = authApi().login(LoginRequest(email.trim(), password))
-        return handleAuthResponse(response, "Invalid email or password")
+    private fun LocalAccount.toUserShim(): UserOut = UserOut(
+        id = accountId,
+        display_name = name,
+        email = "MT5 $accountLogin @ $server",
+        active_account_id = accountId,
+    )
+
+    /** Restore the active account on launch. Returns true when an account is available (no login). */
+    fun restore(): Boolean {
+        val acc = store.active()
+        _activeAccount.value = acc
+        _user.value = acc?.toUserShim()
+        return acc != null
     }
 
-    suspend fun register(email: String, password: String, displayName: String): Result<UserOut> {
-        val response = authApi().register(RegisterRequest(email.trim(), password, displayName.trim()))
-        return handleAuthResponse(response, "Registration failed")
-    }
-
-    private suspend fun handleAuthResponse(response: retrofit2.Response<TokenPair>, failureMessage: String): Result<UserOut> {
-        if (!response.isSuccessful) {
-            return Result.failure(ApiException.from(response).let { if (it.error == null) ApiException(response.code(), null, failureMessage) else it })
+    /**
+     * "Sign in" to an MT5 account: save its credentials locally and pair a relay channel with the
+     * backend. The MT5 login/password/server are stored only on-device.
+     */
+    suspend fun connectAccount(
+        name: String,
+        broker: String,
+        accountLogin: String,
+        password: String,
+        server: String,
+        accountType: String,
+        currency: String,
+        leverage: String,
+    ): Result<LocalAccount> {
+        // Pair a relay channel (no credentials sent).
+        val pair: PairResponse = try {
+            val resp = authApi().pair(
+                PairRequest(
+                    name = name,
+                    broker = broker,
+                    account_type = accountType,
+                    currency = currency,
+                    leverage = leverage.toIntOrNull() ?: 0,
+                ),
+            )
+            if (!resp.isSuccessful) return Result.failure(ApiException.from(resp))
+            resp.body() ?: return Result.failure(IllegalStateException("Empty pair response"))
+        } catch (e: Exception) {
+            return Result.failure(ApiException.network(e))
         }
-        val pair = response.body() ?: return Result.failure(IllegalStateException("Empty auth response"))
-        store(pair)
-        _events.emit(SessionEvent.LoginSucceeded(pair.user))
-        return Result.success(pair.user)
+        val account = LocalAccount(
+            localId = UUID.randomUUID().toString(),
+            name = name,
+            broker = broker,
+            accountLogin = accountLogin,
+            password = password,
+            server = server,
+            accountType = accountType,
+            currency = currency,
+            leverage = leverage,
+            accountId = pair.account_id,
+            apiSecret = pair.api_secret,
+        )
+        store.save(account)
+        store.setActive(account.localId)
+        setActive(account)
+        _events.emit(SessionEvent.AccountReady(account))
+        return Result.success(account)
     }
 
-    private fun store(pair: TokenPair) {
-        tokens.save(pair.access_token, pair.refresh_token, json.encodeToString(UserOut.serializer(), pair.user))
-        _user.value = pair.user
+    fun localAccounts(): List<LocalAccount> = store.all()
+
+    fun switchTo(localId: String) {
+        store.all().firstOrNull { it.localId == localId }?.let { setActive(it) }
     }
 
-    /** Try to restore a previous session on app start. Returns true when a valid session exists. */
-    suspend fun restore(): Boolean {
-        if (tokens.refreshToken() == null) return false
-        if (tokens.accessToken() != null && _user.value != null) {
-            // Access tokens are short-lived; refresh proactively so the first screen has a valid one.
-            refreshAccessToken()?.let { return true }
+    fun setActive(account: LocalAccount) {
+        cachedToken = null
+        store.setActive(account.localId)
+        _activeAccount.value = account
+        _user.value = account.toUserShim()
+        // Kick off a token fetch so the first request is fast.
+        scope.launch { refreshAccessToken() }
+    }
+
+    fun removeAccount(localId: String) {
+        store.remove(localId)
+        if (_activeAccount.value?.localId == localId) {
+            cachedToken = null
+            _activeAccount.value = store.active()
+            _user.value = _activeAccount.value?.toUserShim()
         }
-        return refreshAccessToken() != null
     }
 
-    suspend fun logout(everywhere: Boolean = true): Result<Unit> {
-        val refresh = tokens.refreshToken()
-        val result = runCatching {
-            if (refresh != null) authApi().logout(LogoutRequest(if (everywhere) null else refresh))
-        }
-        clearSession()
-        _events.emit(SessionEvent.LoggedOut)
+    suspend fun logout(): Result<Unit> {
+        cachedToken = null
+        _events.emit(SessionEvent.SignedOut)
         return Result.success(Unit)
     }
 
-    fun updateCurrentUser(user: UserOut) {
-        tokens.save(tokens.accessToken().orEmpty(), tokens.refreshToken().orEmpty(), json.encodeToString(UserOut.serializer(), user))
-        _user.value = user
-    }
-
-    private fun clearSession() {
-        tokens.clear()
-        _user.value = null
-    }
-
     // ---------------------------------------------------------------- TokenProvider
-    override fun accessToken(): String? = tokens.accessToken()
+    override fun accessToken(): String? = cachedToken
 
     override suspend fun refreshAccessToken(): String? {
-        // Single-flight: concurrent 401s share one refresh request.
         val deferred = refreshMutex.withLock {
-            inFlightRefresh ?: scope.async { performRefresh() }.also { inFlightRefresh = it }
+            inFlight ?: scope.async { fetchToken() }.also { inFlight = it }
         }
         return try {
             deferred.await()
         } finally {
-            refreshMutex.withLock { if (inFlightRefresh === deferred) inFlightRefresh = null }
+            refreshMutex.withLock { if (inFlight === deferred) inFlight = null }
         }
     }
 
-    private suspend fun performRefresh(): String? {
-        val refreshToken = tokens.refreshToken() ?: return null
-        val response = runCatching { authApi().refresh(RefreshRequest(refreshToken)) }.getOrElse { return null }
+    private suspend fun fetchToken(): String? {
+        val account = _activeAccount.value ?: return null
+        val response = runCatching {
+            authApi().token(TokenRequest(account_id = account.accountId, api_secret = account.apiSecret))
+        }.getOrNull() ?: return null
         if (!response.isSuccessful) {
-            clearSession()
-            _events.emit(SessionEvent.SessionLost("Your session expired. Please sign in again."))
+            _events.emit(SessionEvent.SessionLost("Could not authenticate to the trading server."))
             return null
         }
-        val pair = response.body() ?: return null
-        store(pair)
-        return pair.access_token
+        val token: AccountToken = response.body() ?: return null
+        cachedToken = token.access_token
+        return token.access_token
     }
 
     override fun onSessionInvalid() {
-        if (tokens.refreshToken() == null && _user.value == null) return
-        clearSession()
-        scope.launch { _events.emit(SessionEvent.SessionLost("You were signed out.")) }
+        // The account token is short-lived; just drop it and re-fetch on the next request.
+        cachedToken = null
     }
 }

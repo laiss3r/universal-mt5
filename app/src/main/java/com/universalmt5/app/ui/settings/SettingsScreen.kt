@@ -60,7 +60,7 @@ class SettingsViewModel(private val container: AppContainer) : BaseViewModel() {
 
     fun logout() {
         safeRun {
-            container.session.logout(everywhere = true)
+            container.session.logout()
         }
     }
 }

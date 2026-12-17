@@ -20,28 +20,29 @@ async def _connected_account(client, headers, **overrides):
 
 
 async def test_order_requires_connected_account(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
+    account = await make_account(client, None)
     r = await client.post(
         "/api/v1/trading/orders",
-        headers=registered["headers"],
+        headers=account["headers"],
         json={"account_id": account["id"], "symbol": "EURUSD", "side": "buy", "volume": 0.1, "sl": 1.08, "tp": 1.09},
     )
     assert r.status_code == 422 and r.json()["code"] == "account_offline"
 
 
 async def test_order_for_foreign_account_rejected(client: AsyncClient, registered: dict, second_user: dict):
-    account, _ = await _connected_account(client, second_user["headers"])
+    account, _ = await _connected_account(client, None)
+    # A different account token cannot place orders on this account.
     r = await client.post(
         "/api/v1/trading/orders",
-        headers=registered["headers"],
+        headers=second_user["headers"],
         json={"account_id": account["id"], "symbol": "EURUSD", "side": "buy", "volume": 0.1, "sl": 1.08, "tp": 1.09},
     )
-    assert r.status_code == 404
+    assert r.status_code in (401, 404)
 
 
 async def test_risk_rejections_via_api(client: AsyncClient, registered: dict):
-    account, _ = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, _ = await _connected_account(client, None)
+    h = account["headers"]
     base = {"account_id": account["id"], "symbol": "EURUSD", "side": "buy", "volume": 0.1, "sl": 1.08, "tp": 1.09}
 
     r = await client.post("/api/v1/trading/orders", headers=h, json={**base, "sl": None})
@@ -109,8 +110,8 @@ async def test_risk_rejections_via_api(client: AsyncClient, registered: dict):
 
 
 async def test_idempotent_client_order_id(client: AsyncClient, registered: dict):
-    account, _ = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, _ = await _connected_account(client, None)
+    h = account["headers"]
     body = {
         "account_id": account["id"],
         "symbol": "EURUSD",
@@ -129,8 +130,8 @@ async def test_idempotent_client_order_id(client: AsyncClient, registered: dict)
 
 
 async def test_risk_percent_sizing_from_profile(client: AsyncClient, registered: dict):
-    account, _ = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, _ = await _connected_account(client, None)
+    h = account["headers"]
     prof = (await client.get(f"/api/v1/risk/{account['id']}", headers=h)).json()
     r = await client.put(
         f"/api/v1/risk/{account['id']}",
@@ -150,8 +151,8 @@ async def test_risk_percent_sizing_from_profile(client: AsyncClient, registered:
 
 
 async def test_risk_profile_validation(client: AsyncClient, registered: dict):
-    account = await make_account(client, registered["headers"])
-    h = registered["headers"]
+    account = await make_account(client, None)
+    h = account["headers"]
     prof = (await client.get(f"/api/v1/risk/{account['id']}", headers=h)).json()
     r = await client.put(f"/api/v1/risk/{account['id']}", headers=h, json={**prof, "max_lot": 0.001, "min_lot": 0.01})
     assert r.status_code == 422
@@ -164,8 +165,8 @@ async def test_risk_profile_validation(client: AsyncClient, registered: dict):
 
 
 async def test_cancel_pending_command(client: AsyncClient, registered: dict):
-    account, _ = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, _ = await _connected_account(client, None)
+    h = account["headers"]
     order = (
         await client.post(
             "/api/v1/trading/orders",
@@ -188,8 +189,8 @@ async def test_cancel_pending_command(client: AsyncClient, registered: dict):
 
 
 async def test_emergency_stop_halts_and_closes(client: AsyncClient, registered: dict):
-    account, ea = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, ea = await _connected_account(client, None)
+    h = account["headers"]
     order = (
         await client.post(
             "/api/v1/trading/orders",
@@ -260,20 +261,17 @@ async def test_emergency_stop_halts_and_closes(client: AsyncClient, registered: 
     assert (await client.get(f"/api/v1/accounts/{account['id']}", headers=h)).json()["trading_enabled"] is True
 
 
-async def test_emergency_stop_all_accounts(client: AsyncClient, registered: dict):
-    a1, _ = await _connected_account(client, registered["headers"])
-    a2, _ = await _connected_account(
-        client, registered["headers"], name="XM", broker="xm", account_login=2, server="XM-Demo"
-    )
-    r = await client.post("/api/v1/trading/emergency-stop", headers=registered["headers"], json={})
-    assert r.status_code == 200 and sorted(r.json()["accounts"]) == sorted([a1["id"], a2["id"]])
-    accounts = (await client.get("/api/v1/accounts", headers=registered["headers"])).json()
-    assert all(a["trading_enabled"] is False for a in accounts)
+async def test_emergency_stop_halts_account(client: AsyncClient, registered: dict):
+    account, _ = await _connected_account(client, None)
+    r = await client.post("/api/v1/trading/emergency-stop", headers=account["headers"], json={})
+    assert r.status_code == 200 and r.json()["accounts"] == [account["id"]]
+    me = (await client.get("/api/v1/accounts/me", headers=account["headers"])).json()
+    assert me["trading_enabled"] is False
 
 
 async def test_close_and_modify_positions(client: AsyncClient, registered: dict):
-    account, ea = await _connected_account(client, registered["headers"])
-    h = registered["headers"]
+    account, ea = await _connected_account(client, None)
+    h = account["headers"]
     await client.post(
         "/api/v1/ea/positions",
         headers=ea,

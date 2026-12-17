@@ -1,4 +1,11 @@
-"""SQLAlchemy ORM models. Every trading record is scoped to a user through BrokerAccount.user_id."""
+"""SQLAlchemy ORM models.
+
+Local-first identity: there are **no cloud user accounts** and **no stored logins**. The identity is
+the trading account itself, authenticated by a per-account pairing secret (only its SHA-256 is
+stored). MT5 login credentials (account number, password, server) never reach this server — they are
+kept on the user's device (and in the EA terminal). This module stores trading *state* and the relay
+channel, not credentials.
+"""
 
 from __future__ import annotations
 
@@ -35,57 +42,26 @@ class TimestampMixin:
     )
 
 
-class User(TimestampMixin, Base):
-    __tablename__ = "users"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
-    display_name: Mapped[str] = mapped_column(String(80), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    active_account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # soft ref, validated in service
-    preferences: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
-
-    refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
-
-
-class RefreshToken(Base):
-    __tablename__ = "refresh_tokens"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    user_agent: Mapped[str] = mapped_column(String(256), default="", nullable=False)
-    ip: Mapped[str] = mapped_column(String(64), default="", nullable=False)
-
-    user: Mapped[User] = relationship(back_populates="refresh_tokens")
-
-
 class BrokerAccount(TimestampMixin, Base):
+    """A trading-account relay channel. Identified by an opaque id + pairing secret.
+
+    Deliberately does **not** store the MT5 login, password, or server. `name`, `broker`,
+    `account_type`, `currency`, `leverage` are non-credential display metadata the device may set.
+    """
+
     __tablename__ = "broker_accounts"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
 
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     broker: Mapped[str] = mapped_column(
         String(32), nullable=False
     )  # deriv | exness | xm | ic_markets | pepperstone | other
-    account_login: Mapped[int] = mapped_column(Integer, nullable=False)
-    server: Mapped[str] = mapped_column(String(120), nullable=False)
     account_type: Mapped[str] = mapped_column(String(16), default="demo", nullable=False)  # demo | real | contest
     currency: Mapped[str] = mapped_column(String(8), default="USD", nullable=False)
     leverage: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    # EA authentication: only a SHA-256 of the secret is stored.
+    # Pairing secret (shared by the app and the EA): only a SHA-256 of the secret is stored.
     ea_secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     ea_secret_hint: Mapped[str] = mapped_column(String(12), default="", nullable=False)
 
@@ -151,14 +127,11 @@ class RiskProfile(TimestampMixin, Base):
 class TradingCommand(TimestampMixin, Base):
     __tablename__ = "trading_commands"
     __table_args__ = (
-        UniqueConstraint("user_id", "client_order_id", name="uq_command_client_order"),
+        UniqueConstraint("account_id", "client_order_id", name="uq_command_client_order"),
         Index("ix_commands_account_status", "account_id", "status"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
     account_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("broker_accounts.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -307,9 +280,6 @@ class Strategy(TimestampMixin, Base):
     __tablename__ = "strategies"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
     account_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("broker_accounts.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -330,11 +300,8 @@ class AiAnalysis(Base):
     __tablename__ = "ai_analyses"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    account_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("broker_accounts.id", ondelete="SET NULL"), nullable=True
+    account_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("broker_accounts.id", ondelete="CASCADE"), index=True, nullable=False
     )
     symbol: Mapped[str] = mapped_column(String(32), nullable=False)
     timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
@@ -348,10 +315,10 @@ class AiAnalysis(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
-    __table_args__ = (Index("ix_audit_user_time", "user_id", "created_at"),)
+    __table_args__ = (Index("ix_audit_account_time", "account_id", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    account_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
     resource_type: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     resource_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)

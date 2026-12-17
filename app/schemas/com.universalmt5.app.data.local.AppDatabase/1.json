@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "6acd1ae8a4100d1fead20d969a8505b3",
+    "identityHash": "f9c6d95c4cdcd70a9dead275c09f786a",
     "entities": [
       {
         "tableName": "accounts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `broker` TEXT NOT NULL, `accountLogin` INTEGER NOT NULL, `server` TEXT NOT NULL, `accountType` TEXT NOT NULL, `currency` TEXT NOT NULL, `leverage` INTEGER NOT NULL, `status` TEXT NOT NULL, `eaSecretHint` TEXT NOT NULL, `lastHeartbeatAt` TEXT, `lastError` TEXT NOT NULL, `tradingEnabled` INTEGER NOT NULL, `balance` REAL NOT NULL, `equity` REAL NOT NULL, `margin` REAL NOT NULL, `freeMargin` REAL NOT NULL, `openPositions` INTEGER NOT NULL, `dayPnl` REAL NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `broker` TEXT NOT NULL, `accountType` TEXT NOT NULL, `currency` TEXT NOT NULL, `leverage` INTEGER NOT NULL, `status` TEXT NOT NULL, `eaSecretHint` TEXT NOT NULL, `lastHeartbeatAt` TEXT, `lastError` TEXT NOT NULL, `tradingEnabled` INTEGER NOT NULL, `balance` REAL NOT NULL, `equity` REAL NOT NULL, `margin` REAL NOT NULL, `freeMargin` REAL NOT NULL, `openPositions` INTEGER NOT NULL, `dayPnl` REAL NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -23,18 +23,6 @@
           {
             "fieldPath": "broker",
             "columnName": "broker",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "accountLogin",
-            "columnName": "accountLogin",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "server",
-            "columnName": "server",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -584,7 +572,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6acd1ae8a4100d1fead20d969a8505b3')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f9c6d95c4cdcd70a9dead275c09f786a')"
     ]
   }
 }

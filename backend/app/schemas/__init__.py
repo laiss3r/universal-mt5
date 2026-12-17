@@ -1,9 +1,9 @@
 """Request/response schemas. Imported lazily by routers."""
 
-from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, AccountWithSecret
+from app.schemas.accounts import AccountOut, AccountUpdate, AccountWithSecret
 from app.schemas.ai import AiAnalysisOut, AnalysisRequest, AnalysisResult
 from app.schemas.audit import AuditLogOut
-from app.schemas.auth import LoginRequest, RefreshRequest, RegisterRequest, TokenPair, UserOut
+from app.schemas.auth import AccountToken, PairRequest, PairResponse, TokenRequest
 from app.schemas.common import HealthOut, MessageOut, OrmModel
 from app.schemas.dashboard import DashboardSummary
 from app.schemas.ea import (
@@ -32,7 +32,6 @@ from app.schemas.trading import (
 )
 
 __all__ = [
-    "AccountCreate",
     "AccountOut",
     "AccountUpdate",
     "AccountWithSecret",
@@ -40,11 +39,10 @@ __all__ = [
     "AnalysisRequest",
     "AnalysisResult",
     "AuditLogOut",
-    "LoginRequest",
-    "RefreshRequest",
-    "RegisterRequest",
-    "TokenPair",
-    "UserOut",
+    "AccountToken",
+    "PairRequest",
+    "PairResponse",
+    "TokenRequest",
     "HealthOut",
     "MessageOut",
     "OrmModel",

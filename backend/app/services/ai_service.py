@@ -314,90 +314,54 @@ def get_provider(settings: Settings, client: httpx.AsyncClient | None = None) ->
 
 
 # ------------------------------------------------------------------ service
-async def build_context(session: AsyncSession, user_id: str, req: AnalysisRequest) -> AnalysisContext:
-    account = None
-    if req.account_id:
-        acct = await session.get(BrokerAccount, req.account_id)
-        if acct is not None and acct.user_id == user_id:
-            account_ids = [acct.id]
-            positions = (await session.execute(select(Position).where(Position.account_id == acct.id))).scalars().all()
-            open_positions = [
-                {
-                    "symbol": p.symbol,
-                    "side": p.side,
-                    "volume": p.volume,
-                    "profit": p.profit + p.swap,
-                    "ticket": p.ticket,
-                }
-                for p in positions
-            ]
-            day_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-            closed = (
-                (
-                    await session.execute(
-                        select(Deal).where(Deal.account_id == acct.id, Deal.entry.in_(("out", "inout")))
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            today_closed = [d for d in closed if d.occurred_at >= day_start]
-            profits = [d.profit + d.commission + d.swap for d in closed]
-            gp = sum(p for p in profits if p > 0)
-            gl = sum(-p for p in profits if p < 0)
-            account = {
-                "id": acct.id,
-                "name": acct.name,
-                "currency": acct.currency,
-                "balance": acct.balance,
-                "equity": acct.equity,
-                "account_type": acct.account_type,
-                "trading_enabled": acct.trading_enabled,
-                "daily_loss_percent": max(0.0, (acct.day_start_equity - acct.equity) / acct.day_start_equity * 100)
-                if acct.day_start_equity > 0
-                else 0.0,
-                "drawdown_percent": max(0.0, (acct.peak_equity - acct.equity) / acct.peak_equity * 100)
-                if acct.peak_equity > 0
-                else 0.0,
-                "today_closed_trades": len(today_closed),
-            }
-            performance = {
-                "closed_trades": len(profits),
-                "net_profit": round(sum(profits), 2),
-                "gross_profit": round(gp, 2),
-                "gross_loss": round(gl, 2),
-                "win_rate": round(100.0 * sum(1 for p in profits if p > 0) / len(profits), 1) if profits else 0.0,
-                "profit_factor": round(gp / gl, 2) if gl > 0 else 0.0,
-            }
-            strategies = [
-                {"id": s.id, "name": s.name, "type": s.strategy_type, "mode": s.mode, "active": s.is_active}
-                for s in (await session.execute(select(Strategy).where(Strategy.account_id == acct.id))).scalars().all()
-            ]
-        else:
-            account_ids, open_positions, performance, strategies = [], [], {}, []
-    else:
-        account_ids = (
-            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user_id))).scalars().all()
-        )
-        open_positions = (
-            [
-                {
-                    "symbol": p.symbol,
-                    "side": p.side,
-                    "volume": p.volume,
-                    "profit": p.profit + p.swap,
-                    "ticket": p.ticket,
-                }
-                for p in (await session.execute(select(Position).where(Position.account_id.in_(account_ids))))
-                .scalars()
-                .all()
-            ]
-            if account_ids
-            else []
-        )
-        performance, strategies = {}, []
+async def build_context(session: AsyncSession, account: BrokerAccount, req: AnalysisRequest) -> AnalysisContext:
+    """Build the analysis context for a single trading account (account-scoped, no user)."""
+    account_ids = [account.id]
+    positions = (await session.execute(select(Position).where(Position.account_id == account.id))).scalars().all()
+    open_positions = [
+        {"symbol": p.symbol, "side": p.side, "volume": p.volume, "profit": p.profit + p.swap, "ticket": p.ticket}
+        for p in positions
+    ]
+    day_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    closed = (
+        (await session.execute(select(Deal).where(Deal.account_id == account.id, Deal.entry.in_(("out", "inout")))))
+        .scalars()
+        .all()
+    )
+    today_closed = [d for d in closed if d.occurred_at >= day_start]
+    profits = [d.profit + d.commission + d.swap for d in closed]
+    gp = sum(p for p in profits if p > 0)
+    gl = sum(-p for p in profits if p < 0)
+    acct_ctx = {
+        "id": account.id,
+        "name": account.name,
+        "currency": account.currency,
+        "balance": account.balance,
+        "equity": account.equity,
+        "account_type": account.account_type,
+        "trading_enabled": account.trading_enabled,
+        "daily_loss_percent": max(0.0, (account.day_start_equity - account.equity) / account.day_start_equity * 100)
+        if account.day_start_equity > 0
+        else 0.0,
+        "drawdown_percent": max(0.0, (account.peak_equity - account.equity) / account.peak_equity * 100)
+        if account.peak_equity > 0
+        else 0.0,
+        "today_closed_trades": len(today_closed),
+    }
+    performance = {
+        "closed_trades": len(profits),
+        "net_profit": round(sum(profits), 2),
+        "gross_profit": round(gp, 2),
+        "gross_loss": round(gl, 2),
+        "win_rate": round(100.0 * sum(1 for p in profits if p > 0) / len(profits), 1) if profits else 0.0,
+        "profit_factor": round(gp / gl, 2) if gl > 0 else 0.0,
+    }
+    strategies = [
+        {"id": s.id, "name": s.name, "type": s.strategy_type, "mode": s.mode, "active": s.is_active}
+        for s in (await session.execute(select(Strategy).where(Strategy.account_id == account.id))).scalars().all()
+    ]
 
-    candles = await market_service.get_candles(session, list(account_ids), req.symbol, req.timeframe, 400)
+    candles = await market_service.get_candles(session, account_ids, req.symbol, req.timeframe, 400)
     bars = [Bar(time=c.time, open=c.open, high=c.high, low=c.low, close=c.close, volume=c.tick_volume) for c in candles]
     if len(bars) < 30:
         raise ValueError(
@@ -409,7 +373,7 @@ async def build_context(session: AsyncSession, user_id: str, req: AnalysisReques
         timeframe=req.timeframe.upper(),
         question=req.question,
         bars=bars,
-        account=account,
+        account=acct_ctx,
         open_positions=open_positions,
         performance=performance,
         strategies=strategies,
@@ -417,14 +381,13 @@ async def build_context(session: AsyncSession, user_id: str, req: AnalysisReques
 
 
 async def analyze(
-    session: AsyncSession, user_id: str, req: AnalysisRequest, settings: Settings
+    session: AsyncSession, account: BrokerAccount, req: AnalysisRequest, settings: Settings
 ) -> tuple[AnalysisResult, AiAnalysis]:
-    ctx = await build_context(session, user_id, req)
+    ctx = await build_context(session, account, req)
     provider = get_provider(settings)
     result = await provider.analyze(ctx)
     row = AiAnalysis(
-        user_id=user_id,
-        account_id=req.account_id if (ctx.account and req.account_id) else None,
+        account_id=account.id,
         symbol=result.symbol,
         timeframe=result.timeframe,
         question=req.question,
@@ -443,12 +406,12 @@ async def analyze(
     return result, row
 
 
-async def list_analyses(session: AsyncSession, user_id: str, limit: int = 20) -> list[AiAnalysis]:
+async def list_analyses(session: AsyncSession, account_id: str, limit: int = 20) -> list[AiAnalysis]:
     rows = (
         (
             await session.execute(
                 select(AiAnalysis)
-                .where(AiAnalysis.user_id == user_id)
+                .where(AiAnalysis.account_id == account_id)
                 .order_by(AiAnalysis.created_at.desc())
                 .limit(limit)
             )

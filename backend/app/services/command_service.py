@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import Conflict, NotFound, RiskRejected, Validation
 from app.core.utc import utcnow
-from app.db.models import BrokerAccount, Position, RiskProfile, TradingCommand, User
+from app.db.models import BrokerAccount, Position, RiskProfile, TradingCommand
 from app.schemas.ea import EaCommandResult
 from app.schemas.trading import OrderRequest
 from app.services import market_service
@@ -57,7 +57,7 @@ async def _create(
     if client_order_id:
         existing = await session.scalar(
             select(TradingCommand).where(
-                TradingCommand.user_id == account.user_id, TradingCommand.client_order_id == client_order_id
+                TradingCommand.account_id == account.id, TradingCommand.client_order_id == client_order_id
             )
         )
         if existing is not None:
@@ -104,7 +104,6 @@ async def _create(
     computed = decision.computed
     final_volume = float(computed.get("volume") or volume or 0.0)
     cmd = TradingCommand(
-        user_id=account.user_id,
         account_id=account.id,
         client_order_id=client_order_id,
         action=action,
@@ -239,9 +238,9 @@ async def modify_position(
     )
 
 
-async def cancel(session: AsyncSession, user: User, command_id: str) -> TradingCommand:
+async def cancel(session: AsyncSession, account: BrokerAccount, command_id: str) -> TradingCommand:
     cmd = await session.get(TradingCommand, command_id)
-    if cmd is None or cmd.user_id != user.id:
+    if cmd is None or cmd.account_id != account.id:
         raise NotFound("Command not found")
     if cmd.status != "pending":
         raise Conflict(f"Only pending commands can be cancelled (status: {cmd.status})")
@@ -255,18 +254,15 @@ async def cancel(session: AsyncSession, user: User, command_id: str) -> TradingC
 async def emergency_stop(
     session: AsyncSession,
     *,
-    user: User,
+    account: BrokerAccount,
     settings: Settings,
     account_id: str | None = None,
     close_all: bool = False,
 ) -> dict[str, Any]:
     """Halt trading: disable new orders, cancel pending commands, optionally close every position."""
-    query = select(BrokerAccount).where(BrokerAccount.user_id == user.id)
-    if account_id:
-        query = query.where(BrokerAccount.id == account_id)
-    accounts = (await session.execute(query)).scalars().all()
-    if account_id and not accounts:
+    if account_id and account_id != account.id:
         raise NotFound("Account not found")
+    accounts = [account]
     now = utcnow()
     cancelled = 0
     close_commands = 0
@@ -394,13 +390,10 @@ async def apply_result(session: AsyncSession, cmd: TradingCommand, result: EaCom
 
 
 async def list_commands(
-    session: AsyncSession, user: User, *, account_id: str | None, limit: int, offset: int, status: str | None
+    session: AsyncSession, account: BrokerAccount, *, limit: int, offset: int, status: str | None
 ) -> tuple[list[TradingCommand], int]:
-    query = select(TradingCommand).where(TradingCommand.user_id == user.id)
-    count_query = select(func.count()).select_from(TradingCommand).where(TradingCommand.user_id == user.id)
-    if account_id:
-        query = query.where(TradingCommand.account_id == account_id)
-        count_query = count_query.where(TradingCommand.account_id == account_id)
+    query = select(TradingCommand).where(TradingCommand.account_id == account.id)
+    count_query = select(func.count()).select_from(TradingCommand).where(TradingCommand.account_id == account.id)
     if status:
         query = query.where(TradingCommand.status == status)
         count_query = count_query.where(TradingCommand.status == status)

@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.dependencies import enforce_rate_limit, get_current_user
+from app.core.dependencies import enforce_rate_limit, get_current_account
 from app.core.errors import Validation
 from app.db.base import get_session
-from app.db.models import User
+from app.db.models import BrokerAccount
 from app.realtime import manager
 from app.schemas.ai import AiAnalysisOut, AnalysisRequest, AnalysisResult
 from app.services import ai_service, audit
@@ -29,7 +29,8 @@ def _ip(request: Request) -> str:
 
 @router.get("/config", dependencies=[Depends(enforce_rate_limit)])
 async def config(
-    user: Annotated[User, Depends(get_current_user)], settings: Annotated[Settings, Depends(get_settings)]
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
     return {
         "provider": settings.ai_provider,
@@ -48,18 +49,18 @@ async def config(
 async def analyze(
     req: AnalysisRequest,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AnalysisResult:
     try:
-        result, _row = await ai_service.analyze(session, user.id, req, settings)
+        result, _row = await ai_service.analyze(session, account, req, settings)
     except ValueError as exc:
         raise Validation(str(exc)) from exc
     await audit.record(
         session,
         action="ai.analyze",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="ai_analysis",
         resource_id=_row.id,
         detail={
@@ -71,14 +72,14 @@ async def analyze(
         ip=_ip(request),
     )
     await session.commit()
-    await manager.publish(user.id, "ai.completed", result.model_dump(mode="json"))
+    await manager.publish(account.id, "ai.completed", result.model_dump(mode="json"))
     return result
 
 
 @router.get("/analyses", response_model=list[AiAnalysisOut], dependencies=[Depends(enforce_rate_limit)])
 async def list_analyses(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[AiAnalysisOut]:
-    return [AiAnalysisOut.model_validate(r) for r in await ai_service.list_analyses(session, user.id, limit)]
+    return [AiAnalysisOut.model_validate(r) for r in await ai_service.list_analyses(session, account.id, limit)]

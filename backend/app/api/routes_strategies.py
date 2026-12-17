@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import enforce_rate_limit, get_current_user
+from app.core.dependencies import enforce_rate_limit, get_current_account, require_matching_account
 from app.core.errors import NotFound, Validation
 from app.core.utc import utcnow
 from app.db.base import get_session
-from app.db.models import BrokerAccount, Strategy, User
+from app.db.models import BrokerAccount, Strategy
 from app.schemas.common import MessageOut
 from app.schemas.strategies import BacktestResult, StrategyCreate, StrategyOut, StrategyUpdate
 from app.services import audit, market_service, strategy_service
@@ -35,16 +35,17 @@ def _out(row: Strategy) -> StrategyOut:
 
 
 @router.get("/types", dependencies=[Depends(enforce_rate_limit)])
-async def types(user: Annotated[User, Depends(get_current_user)]) -> list[dict[str, Any]]:
+async def types(account: Annotated[BrokerAccount, Depends(get_current_account)]) -> list[dict[str, Any]]:
     return available_strategies()
 
 
 @router.get("", response_model=list[StrategyOut], dependencies=[Depends(enforce_rate_limit)])
 async def list_strategies(
-    user: Annotated[User, Depends(get_current_user)], session: Annotated[AsyncSession, Depends(get_session)]
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ):
     account_ids = list(
-        (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user.id))).scalars().all()
+        (await session.execute(select(BrokerAccount.id).where(BrokerAccount.id == account.id))).scalars().all()
     )
     if not account_ids:
         return []
@@ -66,19 +67,16 @@ async def list_strategies(
 async def create_strategy(
     req: StrategyCreate,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> StrategyOut:
-    account = await session.get(BrokerAccount, req.account_id)
-    if account is None or account.user_id != user.id:
-        raise NotFound("Account not found")
+    require_matching_account(req.account_id, account)
     try:
         build(req.strategy_type, req.params)
     except ValueError as exc:
         raise Validation(str(exc)) from exc
     row = Strategy(
-        user_id=user.id,
-        account_id=req.account_id,
+        account_id=account.id,
         name=req.name.strip(),
         strategy_type=req.strategy_type,
         timeframe=req.timeframe,
@@ -92,7 +90,7 @@ async def create_strategy(
     await audit.record(
         session,
         action="strategy.create",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="strategy",
         resource_id=row.id,
         detail={"type": row.strategy_type, "mode": row.mode},
@@ -103,9 +101,9 @@ async def create_strategy(
     return _out(row)
 
 
-async def _owned(session: AsyncSession, user: User, strategy_id: str) -> Strategy:
+async def _owned(session: AsyncSession, account: BrokerAccount, strategy_id: str) -> Strategy:
     row = await session.get(Strategy, strategy_id)
-    if row is None or row.user_id != user.id:
+    if row is None or row.account_id != account.id:
         raise NotFound("Strategy not found")
     return row
 
@@ -113,10 +111,10 @@ async def _owned(session: AsyncSession, user: User, strategy_id: str) -> Strateg
 @router.get("/{strategy_id}", response_model=StrategyOut, dependencies=[Depends(enforce_rate_limit)])
 async def get_strategy(
     strategy_id: str,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    return _out(await _owned(session, user, strategy_id))
+    return _out(await _owned(session, account, strategy_id))
 
 
 @router.patch("/{strategy_id}", response_model=StrategyOut, dependencies=[Depends(enforce_rate_limit)])
@@ -124,10 +122,10 @@ async def update_strategy(
     strategy_id: str,
     req: StrategyUpdate,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> StrategyOut:
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     data = req.model_dump(exclude_unset=True)
     if "symbols" in data and data["symbols"] is not None:
         data["symbols"] = [s.strip().upper() for s in data["symbols"] if s.strip()]
@@ -147,7 +145,7 @@ async def update_strategy(
     await audit.record(
         session,
         action="strategy.update",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="strategy",
         resource_id=row.id,
         detail={"fields": sorted(data)},
@@ -162,15 +160,15 @@ async def update_strategy(
 async def delete_strategy(
     strategy_id: str,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MessageOut:
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     await session.delete(row)
     await audit.record(
         session,
         action="strategy.delete",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="strategy",
         resource_id=row.id,
         ip=_ip(request),
@@ -183,16 +181,16 @@ async def delete_strategy(
 async def activate(
     strategy_id: str,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> StrategyOut:
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     row.is_active = True
     row.updated_at = utcnow()
     await audit.record(
         session,
         action="strategy.activate",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="strategy",
         resource_id=row.id,
         detail={"mode": row.mode},
@@ -207,16 +205,16 @@ async def activate(
 async def deactivate(
     strategy_id: str,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> StrategyOut:
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     row.is_active = False
     row.updated_at = utcnow()
     await audit.record(
         session,
         action="strategy.deactivate",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="strategy",
         resource_id=row.id,
         ip=_ip(request),
@@ -229,12 +227,12 @@ async def deactivate(
 @router.post("/{strategy_id}/evaluate", dependencies=[Depends(enforce_rate_limit)])
 async def evaluate_now(
     strategy_id: str,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     symbol: str | None = Query(default=None),
 ) -> dict[str, Any]:
     """Run one evaluation on demand (shadow) — never places an order."""
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     strategy = build(row.strategy_type, row.params)
     results = []
     for sym in [symbol] if symbol else row.symbols:
@@ -248,13 +246,13 @@ async def evaluate_now(
 @router.post("/{strategy_id}/backtest", response_model=BacktestResult, dependencies=[Depends(enforce_rate_limit)])
 async def backtest(
     strategy_id: str,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     symbol: str | None = Query(default=None),
     bars: int = Query(default=1000, ge=50, le=5000),
     risk_percent: float = Query(default=1.0, gt=0, le=10),
 ) -> BacktestResult:
-    row = await _owned(session, user, strategy_id)
+    row = await _owned(session, account, strategy_id)
     sym = (symbol or (row.symbols[0] if row.symbols else "")).upper()
     if not sym:
         raise Validation("symbol is required")

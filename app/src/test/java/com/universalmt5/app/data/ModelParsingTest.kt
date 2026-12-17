@@ -19,14 +19,14 @@ class ModelParsingTest {
 
     @Test
     fun parsesAccountWithHiddenSecret() {
-        val json = """{"id":"a1","name":"Deriv Demo","broker":"deriv","account_login":51234567,"server":"Deriv-Demo",
+        val json = """{"id":"a1","name":"Deriv Demo","broker":"deriv",
             "account_type":"demo","currency":"USD","leverage":500,"status":"online","ea_secret_hint":"••••nm9g",
             "last_heartbeat_at":"2026-12-17T10:00:00Z","last_error":"","trading_enabled":true,"balance":10000.0,
             "equity":10012.5,"margin":12.5,"free_margin":9987.5,"open_positions":2,"day_pnl":12.5,
             "created_at":"2026-12-16T20:00:00Z"}"""
         val account = AppJson.decodeFromString(AccountOut.serializer(), json)
         assertEquals("a1", account.id)
-        assertEquals(51234567L, account.account_login)
+        assertEquals("deriv", account.broker)
         assertNull(account.ea_secret) // never present in listings
         assertEquals(10012.5, account.equity, 1e-9)
     }

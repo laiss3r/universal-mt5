@@ -23,8 +23,6 @@ class EaAuthResponse(BaseModel):
     token: str
     token_type: str = "bearer"
     expires_in: int
-    account_login: int
-    server: str
     account_currency: str
     poll_interval_ms: int
     sync_interval_seconds: int

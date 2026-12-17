@@ -12,45 +12,55 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Serialized exactly as the Universal MT5 backend (FastAPI/pydantic) emits it. */
 
+/**
+ * Display shim for the active, locally-stored MT5 account. The app has no cloud user login; this
+ * simply surfaces the active account's name so screens can render a friendly header.
+ */
 @Serializable
 data class UserOut(
     val id: String,
-    val email: String,
+    val email: String = "",
     val display_name: String,
     val is_active: Boolean = true,
     val active_account_id: String? = null,
     val preferences: JsonObject? = null,
-    val created_at: String,
+    val created_at: String = "",
+)
+
+/** Pair a trading account (relay channel). No login credentials are sent — they stay on-device. */
+@Serializable
+data class PairRequest(
+    val name: String,
+    val broker: String,
+    val account_type: String = "demo",
+    val currency: String = "USD",
+    val leverage: Int = 0,
 )
 
 @Serializable
-data class TokenPair(
+data class PairResponse(
+    val account_id: String,
+    val api_secret: String,
+    val name: String,
+)
+
+/** Exchange the on-device pairing secret for a short-lived account token (the local 'login'). */
+@Serializable
+data class TokenRequest(val account_id: String, val api_secret: String)
+
+@Serializable
+data class AccountToken(
     val access_token: String,
-    val refresh_token: String,
     val token_type: String = "bearer",
     val expires_in: Long,
-    val user: UserOut,
+    val account_id: String,
 )
-
-@Serializable
-data class LoginRequest(val email: String, val password: String)
-
-@Serializable
-data class RegisterRequest(val email: String, val password: String, val display_name: String)
-
-@Serializable
-data class RefreshRequest(val refresh_token: String)
-
-@Serializable
-data class LogoutRequest(val refresh_token: String? = null)
 
 @Serializable
 data class AccountOut(
     val id: String,
     val name: String,
     val broker: String,
-    val account_login: Long,
-    val server: String,
     val account_type: String = "demo",
     val currency: String = "USD",
     val leverage: Int = 0,
@@ -66,19 +76,8 @@ data class AccountOut(
     val open_positions: Int = 0,
     val day_pnl: Double = 0.0,
     val created_at: String,
-    /** Only present in the create / rotate-secret responses. */
+    /** Only present in the pair / rotate-secret responses. */
     val ea_secret: String? = null,
-)
-
-@Serializable
-data class AccountCreateRequest(
-    val name: String,
-    val broker: String,
-    val account_login: Long,
-    val server: String,
-    val account_type: String = "demo",
-    val currency: String = "USD",
-    val leverage: Int = 0,
 )
 
 @Serializable

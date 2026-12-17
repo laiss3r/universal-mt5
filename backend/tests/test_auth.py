@@ -3,111 +3,84 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import ea_auth, ea_token_for, make_account, account_token_for
+
 pytestmark = pytest.mark.asyncio
 
 
-async def test_register_login_me_flow(client: AsyncClient, registered: dict):
-    me = await client.get("/api/v1/auth/me", headers=registered["headers"])
-    assert me.status_code == 200
-    assert me.json()["email"] == registered["email"]
-    assert "password" not in me.text and "password_hash" not in me.text
-
-
-async def test_duplicate_email_rejected(client: AsyncClient, registered: dict):
+async def test_pair_creates_account_with_secret(client: AsyncClient):
     r = await client.post(
-        "/api/v1/auth/register",
-        json={"email": registered["email"].upper(), "password": "An0therPass!", "display_name": "Dup"},
+        "/api/v1/auth/pair",
+        json={"name": "My MT5", "broker": "deriv", "account_type": "demo", "currency": "USD", "leverage": 500},
     )
-    assert r.status_code == 409
+    assert r.status_code == 201, r.text
+    pair = r.json()
+    assert pair["account_id"] and len(pair["api_secret"]) >= 40
+    # No login credentials are stored or echoed.
+    assert "password" not in r.text and "account_login" not in r.text
 
 
-@pytest.mark.parametrize("password", ["short1", "nonumbersonly", "123456789", "password1"])
-async def test_weak_passwords_rejected(client: AsyncClient, password: str):
-    r = await client.post(
-        "/api/v1/auth/register",
-        json={"email": "weak@example.com", "password": password, "display_name": "Weak"},
-    )
-    assert r.status_code == 422, r.text
+async def test_token_exchange_with_local_secret(client: AsyncClient):
+    account = await make_account(client)
+    tok = await client.post("/api/v1/auth/token", json={"account_id": account["id"], "api_secret": account["ea_secret"]})
+    assert tok.status_code == 200, tok.text
+    body = tok.json()
+    assert body["token_type"] == "bearer" and body["account_id"] == account["id"]
+    me = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200 and me.json()["id"] == account["id"]
 
 
-async def test_login_wrong_password(client: AsyncClient, registered: dict):
-    r = await client.post("/api/v1/auth/login", json={"email": registered["email"], "password": "wrong-password-1"})
-    assert r.status_code == 401
-    assert r.json()["code"] == "unauthorized"
+async def test_token_rejects_wrong_secret(client: AsyncClient):
+    account = await make_account(client)
+    bad = await client.post("/api/v1/auth/token", json={"account_id": account["id"], "api_secret": "x" * 40})
+    assert bad.status_code == 401
+    bad2 = await client.post("/api/v1/auth/token", json={"account_id": "nonexistent-account", "api_secret": account["ea_secret"]})
+    assert bad2.status_code == 401
 
 
-async def test_refresh_rotates_tokens(client: AsyncClient, registered: dict):
-    r = await client.post("/api/v1/auth/refresh", json={"refresh_token": registered["tokens"]["refresh_token"]})
-    assert r.status_code == 200, r.text
-    new = r.json()
-    assert new["access_token"] != registered["tokens"]["access_token"]
-    assert new["refresh_token"] != registered["tokens"]["refresh_token"]
-    # old refresh token is dead
-    again = await client.post("/api/v1/auth/refresh", json={"refresh_token": registered["tokens"]["refresh_token"]})
-    assert again.status_code == 401
-    # new access token works
-    me = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new['access_token']}"})
-    assert me.status_code == 200
-
-
-async def test_logout_revokes_refresh_token(client: AsyncClient, registered: dict):
-    r = await client.post(
-        "/api/v1/auth/logout",
-        json={"refresh_token": registered["tokens"]["refresh_token"]},
-        headers=registered["headers"],
-    )
-    assert r.status_code == 200
-    refresh = await client.post("/api/v1/auth/refresh", json={"refresh_token": registered["tokens"]["refresh_token"]})
-    assert refresh.status_code == 401
-
-
-async def test_logout_all_sessions(client: AsyncClient, registered: dict):
-    second = await client.post(
-        "/api/v1/auth/login", json={"email": registered["email"], "password": registered["password"]}
-    )
-    assert second.status_code == 200
-    r = await client.post("/api/v1/auth/logout", headers=registered["headers"])
-    assert r.status_code and r.json()["details"]["revoked_tokens"] == 2
-    for tok in (registered["tokens"]["refresh_token"], second.json()["refresh_token"]):
-        assert (await client.post("/api/v1/auth/refresh", json={"refresh_token": tok})).status_code == 401
-
-
-async def test_missing_token(client: AsyncClient):
+async def test_me_requires_token(client: AsyncClient):
     r = await client.get("/api/v1/auth/me")
     assert r.status_code == 401
 
 
-async def test_ea_token_cannot_call_user_endpoints(client: AsyncClient, registered: dict, settings):
-    from tests.conftest import ea_token_for, make_account
+async def test_account_isolation_with_tokens(client: AsyncClient):
+    a = await make_account(client)
+    b = await make_account(client, name="Other", account_login=999)
+    # a's token cannot read b's account
+    r = await client.get(f"/api/v1/accounts/{b['id']}", headers=a["headers"])
+    assert r.status_code in (401, 404)
+    # b's token cannot place orders on a's account
+    r = await client.post(
+        "/api/v1/trading/orders",
+        headers=b["headers"],
+        json={"account_id": a["id"], "symbol": "EURUSD", "side": "buy", "volume": 0.1, "sl": 1.08, "tp": 1.09},
+    )
+    assert r.status_code in (401, 404)
 
-    account = await make_account(client, registered["headers"])
-    token = ea_token_for(account["id"], settings)
-    r = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+async def test_ea_token_cannot_call_app_endpoints(client: AsyncClient):
+    account = await make_account(client)
+    ea = await ea_auth(client, account)
+    r = await client.get("/api/v1/auth/me", headers=ea)
     assert r.status_code == 401
 
 
-async def test_user_token_cannot_call_ea_endpoints(client: AsyncClient, registered: dict):
-    r = await client.get("/api/v1/ea/commands", headers=registered["headers"])
+async def test_app_token_cannot_call_ea_endpoints(client: AsyncClient):
+    account = await make_account(client)
+    r = await client.get("/api/v1/ea/commands", headers=account["headers"])
     assert r.status_code == 401
 
 
 async def test_auth_rate_limit(app, client: AsyncClient, settings):
-    """Auth endpoints are limited per IP (default 10/min); general endpoints have a higher ceiling."""
     from app.core.rate_limit import InMemoryRateLimiter
 
     app.state.rate_limiter = InMemoryRateLimiter()
     settings.auth_rate_limit_per_minute = 3
     codes = []
     for _ in range(5):
-        r = await client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": "whatever-1"})
+        r = await client.post("/api/v1/auth/token", json={"account_id": "x" * 10, "api_secret": "y" * 20})
         codes.append(r.status_code)
     assert codes[:3] == [401, 401, 401]
     assert codes[3] == 429
-    body = (
-        await client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": "whatever-1"})
-    ).json()
+    body = (await client.post("/api/v1/auth/token", json={"account_id": "x" * 10, "api_secret": "y" * 20})).json()
     assert body["code"] == "rate_limited"
-    # General limit is unaffected: a non-auth endpoint still answers.
-    settings.rate_limit_per_minute = 1000
-    me = await client.get("/api/v1/auth/me")
-    assert me.status_code == 401  # no token, but not rate limited

@@ -10,11 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.dependencies import enforce_rate_limit, get_current_user
+from app.core.dependencies import enforce_rate_limit, get_current_account, require_matching_account
 from app.core.errors import NotFound, RiskRejected
 from app.core.utc import ensure_utc
 from app.db.base import get_session
-from app.db.models import BrokerAccount, Deal, Position, TradingCommand, User
+from app.db.models import BrokerAccount, Deal, Position, TradingCommand
 from app.realtime import manager
 from app.schemas.trading import (
     ClosePositionRequest,
@@ -85,10 +85,8 @@ def _deal_out(d: Deal) -> DealOut:
     )
 
 
-async def _load_account(session: AsyncSession, user: User, account_id: str) -> BrokerAccount:
-    account = await session.get(BrokerAccount, account_id)
-    if account is None or account.user_id != user.id:
-        raise NotFound("Account not found")
+async def _load_account(session: AsyncSession, account: BrokerAccount, account_id: str) -> BrokerAccount:
+    require_matching_account(account_id, account)
     return account
 
 
@@ -102,11 +100,11 @@ async def _load_account(session: AsyncSession, user: User, account_id: str) -> B
 async def place_order(
     req: OrderRequest,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Any:
-    account = await _load_account(session, user, req.account_id)
+    account = await _load_account(session, account, req.account_id)
     profile = await account_service.get_profile(session, account.id)
     if account.status != "online":
         raise RiskRejected(
@@ -119,7 +117,7 @@ async def place_order(
         await audit.record(
             session,
             action="order.rejected",
-            user_id=user.id,
+            account_id=account.id,
             resource_type="account",
             resource_id=account.id,
             detail=audit.redact({"symbol": req.symbol, "side": req.side, "violations": exc.extra.get("violations")}),
@@ -130,7 +128,7 @@ async def place_order(
     await audit.record(
         session,
         action="order.create",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="command",
         resource_id=cmd.id,
         detail=audit.redact({"symbol": cmd.symbol, "side": cmd.side, "volume": cmd.volume, "sl": cmd.sl, "tp": cmd.tp}),
@@ -138,7 +136,7 @@ async def place_order(
     )
     await session.commit()
     await session.refresh(cmd)
-    await manager.publish(user.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
+    await manager.publish(account.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
     return CommandOut.model_validate(cmd)
 
 
@@ -151,11 +149,11 @@ async def place_order(
 async def close_position(
     req: ClosePositionRequest,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Any:
-    account = await _load_account(session, user, req.account_id)
+    account = await _load_account(session, account, req.account_id)
     profile = await account_service.get_profile(session, account.id)
     cmd = await command_service.close_position(
         session,
@@ -169,7 +167,7 @@ async def close_position(
     await audit.record(
         session,
         action="position.close",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="command",
         resource_id=cmd.id,
         detail={"ticket": req.ticket},
@@ -177,7 +175,7 @@ async def close_position(
     )
     await session.commit()
     await session.refresh(cmd)
-    await manager.publish(user.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
+    await manager.publish(account.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
     return CommandOut.model_validate(cmd)
 
 
@@ -186,11 +184,11 @@ async def modify_position(
     ticket: int,
     req: ModifyPositionRequest,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Any:
-    account = await _load_account(session, user, req.account_id)
+    account = await _load_account(session, account, req.account_id)
     profile = await account_service.get_profile(session, account.id)
     cmd = await command_service.modify_position(
         session, account=account, profile=profile, ticket=ticket, sl=req.sl, tp=req.tp, settings=settings
@@ -198,7 +196,7 @@ async def modify_position(
     await audit.record(
         session,
         action="position.modify",
-        user_id=user.id,
+        account_id=account.id,
         resource_type="command",
         resource_id=cmd.id,
         detail={"ticket": ticket, "sl": req.sl, "tp": req.tp},
@@ -206,42 +204,41 @@ async def modify_position(
     )
     await session.commit()
     await session.refresh(cmd)
-    await manager.publish(user.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
+    await manager.publish(account.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
     return CommandOut.model_validate(cmd)
 
 
 @router.post("/emergency-stop", response_model=dict, dependencies=[Depends(enforce_rate_limit)])
 async def emergency_stop(
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     req: EmergencyStopRequest | None = None,
 ) -> dict:
     req = req or EmergencyStopRequest()
     result = await command_service.emergency_stop(
-        session, user=user, settings=settings, account_id=req.account_id, close_all=req.close_all
+        session, account=account, settings=settings, account_id=req.account_id, close_all=req.close_all
     )
     await audit.record(
-        session, action="trading.emergency_stop", user_id=user.id, detail=audit.redact(result), ip=_ip(request)
+        session, action="trading.emergency_stop", account_id=account.id, detail=audit.redact(result), ip=_ip(request)
     )
     await session.commit()
-    await manager.publish(user.id, "account.updated", {"event": "emergency_stop", **result})
+    await manager.publish(account.id, "account.updated", {"event": "emergency_stop", **result})
     return result
 
 
 # ---------------------------------------------------------------- commands
 @router.get("/commands", response_model=list[CommandOut], dependencies=[Depends(enforce_rate_limit)])
 async def list_commands(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
-    account_id: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> list[CommandOut]:
     rows, _total = await command_service.list_commands(
-        session, user, account_id=account_id, limit=limit, offset=offset, status=status_filter
+        session, account, limit=limit, offset=offset, status=status_filter
     )
     return [CommandOut.model_validate(r) for r in rows]
 
@@ -249,11 +246,11 @@ async def list_commands(
 @router.get("/commands/{command_id}", response_model=CommandOut, dependencies=[Depends(enforce_rate_limit)])
 async def get_command(
     command_id: str,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ):
     cmd = await session.get(TradingCommand, command_id)
-    if cmd is None or cmd.user_id != user.id:
+    if cmd is None or cmd.account_id != account.id:
         raise NotFound("Command not found")
     return CommandOut.model_validate(cmd)
 
@@ -262,23 +259,28 @@ async def get_command(
 async def cancel_command(
     command_id: str,
     request: Request,
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> CommandOut:
-    cmd = await command_service.cancel(session, user, command_id)
+    cmd = await command_service.cancel(session, account, command_id)
     await audit.record(
-        session, action="command.cancel", user_id=user.id, resource_type="command", resource_id=cmd.id, ip=_ip(request)
+        session,
+        action="command.cancel",
+        account_id=account.id,
+        resource_type="command",
+        resource_id=cmd.id,
+        ip=_ip(request),
     )
     await session.commit()
     await session.refresh(cmd)
-    await manager.publish(user.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
+    await manager.publish(account.id, "command.updated", CommandOut.model_validate(cmd).model_dump(mode="json"))
     return CommandOut.model_validate(cmd)
 
 
 # ---------------------------------------------------------------- positions & history
 @router.get("/positions", response_model=list[PositionOut], dependencies=[Depends(enforce_rate_limit)])
 async def list_positions(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     account_id: str | None = None,
 ) -> list[PositionOut]:
@@ -286,7 +288,7 @@ async def list_positions(
         [account_id]
         if account_id
         else list(
-            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user.id))).scalars().all()
+            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.id == account.id))).scalars().all()
         )
     )
     if not account_ids:
@@ -294,7 +296,7 @@ async def list_positions(
     owned = (
         (
             await session.execute(
-                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.user_id == user.id)
+                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.id == account.id)
             )
         )
         .scalars()
@@ -316,7 +318,7 @@ async def list_positions(
 
 @router.get("/history", response_model=list[DealOut], dependencies=[Depends(enforce_rate_limit)])
 async def history(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     account_id: str | None = None,
     symbol: str | None = None,
@@ -326,7 +328,7 @@ async def history(
         [account_id]
         if account_id
         else list(
-            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user.id))).scalars().all()
+            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.id == account.id))).scalars().all()
         )
     )
     if not account_ids:
@@ -334,7 +336,7 @@ async def history(
     owned = (
         (
             await session.execute(
-                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.user_id == user.id)
+                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.id == account.id)
             )
         )
         .scalars()
@@ -351,7 +353,7 @@ async def history(
 
 @router.get("/history/summary", response_model=HistorySummary, dependencies=[Depends(enforce_rate_limit)])
 async def history_summary(
-    user: Annotated[User, Depends(get_current_user)],
+    account: Annotated[BrokerAccount, Depends(get_current_account)],
     session: Annotated[AsyncSession, Depends(get_session)],
     account_id: str | None = None,
 ) -> HistorySummary:
@@ -359,7 +361,7 @@ async def history_summary(
         [account_id]
         if account_id
         else list(
-            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.user_id == user.id))).scalars().all()
+            (await session.execute(select(BrokerAccount.id).where(BrokerAccount.id == account.id))).scalars().all()
         )
     )
     if not account_ids:
@@ -377,7 +379,7 @@ async def history_summary(
     owned = (
         (
             await session.execute(
-                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.user_id == user.id)
+                select(BrokerAccount.id).where(BrokerAccount.id.in_(account_ids), BrokerAccount.id == account.id)
             )
         )
         .scalars()

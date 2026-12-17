@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -31,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,18 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.universalmt5.app.data.model.AccountOut
+import com.universalmt5.app.data.local.LocalAccount
 import com.universalmt5.app.di.AppContainer
-import com.universalmt5.app.domain.Formatters
-import com.universalmt5.app.domain.TimeFormat
 import com.universalmt5.app.ui.common.BaseViewModel
 import com.universalmt5.app.ui.common.containerFactory
 import com.universalmt5.app.ui.components.EmptyState
 import com.universalmt5.app.ui.components.ErrorBanner
-import com.universalmt5.app.ui.components.InfoRow
-import com.universalmt5.app.ui.components.LoadingState
 import com.universalmt5.app.ui.components.Overline
-import com.universalmt5.app.ui.components.PnlText
 import com.universalmt5.app.ui.components.StatusBadge
 import com.universalmt5.app.ui.components.Tone
 import com.universalmt5.app.ui.components.UmtCard
@@ -58,8 +53,10 @@ import com.universalmt5.app.ui.navigation.Routes
 import com.universalmt5.app.ui.theme.UmtColors
 
 class AccountsViewModel(private val container: AppContainer) : BaseViewModel() {
-    val accounts = container.accounts.accounts
     val loading = androidx.compose.runtime.mutableStateOf(false)
+
+    fun localAccounts(): List<LocalAccount> = container.session.localAccounts()
+    fun activeId(): String? = container.session.activeAccount.value?.localId
 
     fun load() {
         loading.value = true
@@ -68,18 +65,27 @@ class AccountsViewModel(private val container: AppContainer) : BaseViewModel() {
         }
     }
 
-    fun activate(id: String) {
-        safeRun { container.accounts.activate(id) }
+    fun switchTo(localId: String) {
+        container.session.switchTo(localId)
     }
 }
 
+/**
+ * Local MT5 account list — like an MT5 terminal's account switcher. Credentials live on-device;
+ * tapping an account makes it active (its live state then loads on the dashboard).
+ */
 @Composable
 fun AccountsScreen(container: AppContainer, nav: NavController) {
     val vm: AccountsViewModel = viewModel(factory = containerFactory(container) { AccountsViewModel(it) })
-    val accounts by vm.accounts.collectAsState(initial = emptyList())
     val message by vm.message.collectAsState()
+    val activeAccount by container.session.activeAccount.collectAsState()
+    var accounts by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(vm.localAccounts()) }
 
-    LaunchedEffect(Unit) { vm.load() }
+    LaunchedEffect(Unit) {
+        vm.load()
+        accounts = vm.localAccounts()
+    }
+    LaunchedEffect(activeAccount?.localId) { accounts = vm.localAccounts() }
 
     Scaffold(
         containerColor = UmtColors.Background,
@@ -99,56 +105,54 @@ fun AccountsScreen(container: AppContainer, nav: NavController) {
         ) {
             item {
                 Text("Broker accounts", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text("Each account connects to its own MT5 terminal", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Saved on this device, like the MT5 terminal. Tap to switch the active account.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (message != null) item { ErrorBanner(message!!.text, tone = if (message!!.isError) Tone.Negative else Tone.Positive) }
             if (accounts.isEmpty()) {
                 item {
                     EmptyState(
-                        icon = Icons.Filled.CloudOff,
+                        icon = Icons.Filled.Add,
                         title = "No accounts yet",
-                        message = "Add a broker account to start connecting your MT5 terminals.",
-                        actionLabel = "Add account",
+                        message = "Connect an MT5 account to get started. Your login stays on this device.",
+                        actionLabel = "Connect account",
                         onAction = { nav.navigate(Routes.accountForm()) },
                     )
                 }
             }
             items(accounts) { acc ->
-                AccountRow(acc, onClick = { nav.navigate(Routes.accountDetail(acc.id)) })
+                LocalAccountRow(acc, active = acc.localId == activeAccount?.localId, onClick = { vm.switchTo(acc.localId) })
             }
         }
     }
 }
 
 @Composable
-private fun AccountRow(acc: AccountOut, onClick: () -> Unit) {
+private fun LocalAccountRow(acc: LocalAccount, active: Boolean, onClick: () -> Unit) {
     UmtCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(if (acc.status == "online") UmtColors.ProfitContainer else UmtColors.SurfaceHighest)) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = if (acc.status == "online") UmtColors.Profit else UmtColors.TextMuted, modifier = Modifier.padding(10.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (active) UmtColors.ProfitContainer else UmtColors.SurfaceHighest)) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = if (active) UmtColors.Profit else UmtColors.TextMuted, modifier = Modifier.padding(10.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(acc.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (acc.account_type == "real") {
+                    if (acc.accountType == "real") {
                         Spacer(Modifier.width(6.dp))
                         StatusBadge("Live", Tone.Negative)
                     }
                 }
-                Text("${acc.broker.replace('_', ' ').replaceFirstChar { it.uppercase() }} · ${acc.account_login} · ${acc.server}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${acc.broker.replace('_', ' ').replaceFirstChar { it.uppercase() }} · ${acc.accountLogin} · ${acc.server}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                PnlText(acc.day_pnl, currency = acc.currency, style = MaterialTheme.typography.titleSmall)
-                Text("today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusBadge(if (acc.status == "online") "Connected" else "Offline", if (acc.status == "online") Tone.Positive else Tone.Neutral)
-            if (!acc.trading_enabled) StatusBadge("Trading halted", Tone.Warning)
-            Spacer(Modifier.weight(1f))
-            Text(Formatters.money(acc.equity, acc.currency), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            if (active) StatusBadge("Active", Tone.Positive) else StatusBadge("Switch", Tone.Neutral)
         }
     }
 }

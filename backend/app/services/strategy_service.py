@@ -127,12 +127,12 @@ class StrategyRunner:
             if row.mode == "shadow":
                 event["skipped_reason"] = "shadow mode: signal recorded only"
                 result["skipped"] += 1
-                await self._emit(account.user_id, event)
+                await self._emit(account.id, event)
                 continue
             if row.mode == "demo" and account.account_type != "demo":
                 event["skipped_reason"] = "demo mode: account is not a demo account"
                 result["skipped"] += 1
-                await self._emit(account.user_id, event)
+                await self._emit(account.id, event)
                 continue
 
             # Exit positions on this symbol that oppose the new signal before entering.
@@ -193,13 +193,13 @@ class StrategyRunner:
                 row.stats = dict(stats)
                 result["rejected"] += 1
                 event["skipped_reason"] = exc.detail
-            await self._emit(account.user_id, event)
+            await self._emit(account.id, event)
         return result
 
-    async def _emit(self, user_id: str, event: dict[str, Any]) -> None:
+    async def _emit(self, account_id: str, event: dict[str, Any]) -> None:
         if self._publish is not None:
             try:
-                await self._publish(user_id, "strategy.signal", event)
+                await self._publish(account_id, "strategy.signal", event)
             except Exception:  # noqa: BLE001
                 log.warning("could not publish strategy signal")
 

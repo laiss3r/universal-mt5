@@ -84,7 +84,7 @@ class FormattersTest {
     @Test
     fun orderValidatorBlocksMissingStopWhenRequired() {
         val account = com.universalmt5.app.data.model.AccountOut(
-            id = "a", name = "A", broker = "deriv", account_login = 1, server = "s", account_type = "demo",
+            id = "a", name = "A", broker = "deriv", account_type = "demo",
             status = "online", ea_secret_hint = "", last_heartbeat_at = null, last_error = "", trading_enabled = true,
             balance = 100.0, equity = 100.0, margin = 0.0, free_margin = 100.0, open_positions = 0, day_pnl = 0.0,
             created_at = "2026-01-01T00:00:00Z",

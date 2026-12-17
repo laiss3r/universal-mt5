@@ -17,11 +17,13 @@ synchronizes account state back.
 ## Supported brokers
 
 Deriv, Exness, XM, IC Markets, Pepperstone and any other MT5 broker. The architecture is broker
-agnostic: a "broker account" is a login + server + type, managed per user with strict isolation.
+agnostic: a "broker account" is an MT5 login + server + type, stored **on your device** (like the
+MT5 terminal) — never in the cloud.
 
 ## Feature overview
 
 **Android app**
+- Local-first, MT5-style: account logins are saved on-device (optional sign-in, no cloud account)
 - Premium dark dashboard: equity curve, balance, day P&L, floating P/L, market watch, live status
 - Multiple broker accounts, switching, EA setup (account ID + one-time secret), trading toggle
 - Manual trading: order ticket with risk-% sizing preview, SL/TP in points, positions with close/modify
@@ -33,7 +35,9 @@ agnostic: a "broker account" is a login + server + type, managed per user with s
 - Live updates over WebSocket; sessions secured with EncryptedSharedPreferences (Android Keystore)
 
 **Backend**
-- JWT access tokens + rotating refresh tokens (single-use), argon2 password hashing
+- Local-first identity: **no cloud accounts or email/password logins**. Each trading account is a
+  relay channel paired with an on-device secret; the app exchanges that secret for a short-lived
+  account token (like an MT5 terminal's saved login). Login is optional.
 - Per-account EA secrets (SHA-256 hashed, shown once), EA bearer tokens with expiry
 - Risk engine on every order: daily loss, drawdown, max positions, lot bounds, schedule, SL requirement,
   fixed-lot or risk-% sizing — for manual *and* automated orders
@@ -100,9 +104,10 @@ cp keystore.properties.example keystore.properties   # fill in your keystore
 
 - Credentials for brokers are **never** transmitted to the app or backend; they stay in the MT5
   terminal on your VPS. The EA authenticates with a per-account secret that can be rotated at any time.
-- All API traffic is TLS; tokens are bearer JWTs with short expiry and rotating single-use refresh
-  tokens. Android stores tokens in the Android Keystore-backed encrypted preferences; backups are
-  disabled. Account data is strictly isolated per user.
+- All API traffic is TLS; tokens are short-lived account-scoped JWTs derived from an on-device
+  pairing secret. Android keeps MT5 login/password/server and the pairing secret in
+  Android-Keystore-backed encrypted storage; backups are disabled. Each account is isolated by its
+  token.
 - Every order passes the server-side risk engine; the EA repeats risk checks locally. Emergency stop
   halts trading instantly and cancels pending commands.
 - Rate limiting, audit logging and input validation on every endpoint.

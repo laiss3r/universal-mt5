@@ -48,7 +48,9 @@ async def test_account_isolation(client: AsyncClient, second_user: dict):
 
 async def test_update_account_metadata(client: AsyncClient):
     account = await make_account(client)
-    r = await client.patch(f"/api/v1/accounts/{account['id']}", json={"name": "Renamed", "leverage": 1000}, headers=account["headers"])
+    r = await client.patch(
+        f"/api/v1/accounts/{account['id']}", json={"name": "Renamed", "leverage": 1000}, headers=account["headers"]
+    )
     assert r.status_code == 200 and r.json()["name"] == "Renamed" and r.json()["leverage"] == 1000
     # Rejects updating a different account
     other = await make_account(client, name="Other")
@@ -83,7 +85,19 @@ async def test_cannot_delete_account_with_open_positions(client: AsyncClient, fa
     r = await client.post(
         "/api/v1/ea/positions",
         headers=ea,
-        json={"positions": [{"ticket": 1, "symbol": "EURUSD", "side": "buy", "volume": 0.1, "open_price": 1.1, "profit": 5.0, "opened_at": "2026-01-01T00:00:00Z"}]},
+        json={
+            "positions": [
+                {
+                    "ticket": 1,
+                    "symbol": "EURUSD",
+                    "side": "buy",
+                    "volume": 0.1,
+                    "open_price": 1.1,
+                    "profit": 5.0,
+                    "opened_at": "2026-01-01T00:00:00Z",
+                }
+            ]
+        },
     )
     assert r.status_code == 200
     r = await client.delete(f"/api/v1/accounts/{account['id']}", headers=account["headers"])

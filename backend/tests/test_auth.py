@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import ea_auth, ea_token_for, make_account, account_token_for
+from tests.conftest import ea_auth, make_account
 
 pytestmark = pytest.mark.asyncio
 
@@ -22,7 +22,9 @@ async def test_pair_creates_account_with_secret(client: AsyncClient):
 
 async def test_token_exchange_with_local_secret(client: AsyncClient):
     account = await make_account(client)
-    tok = await client.post("/api/v1/auth/token", json={"account_id": account["id"], "api_secret": account["ea_secret"]})
+    tok = await client.post(
+        "/api/v1/auth/token", json={"account_id": account["id"], "api_secret": account["ea_secret"]}
+    )
     assert tok.status_code == 200, tok.text
     body = tok.json()
     assert body["token_type"] == "bearer" and body["account_id"] == account["id"]
@@ -34,7 +36,9 @@ async def test_token_rejects_wrong_secret(client: AsyncClient):
     account = await make_account(client)
     bad = await client.post("/api/v1/auth/token", json={"account_id": account["id"], "api_secret": "x" * 40})
     assert bad.status_code == 401
-    bad2 = await client.post("/api/v1/auth/token", json={"account_id": "nonexistent-account", "api_secret": account["ea_secret"]})
+    bad2 = await client.post(
+        "/api/v1/auth/token", json={"account_id": "nonexistent-account", "api_secret": account["ea_secret"]}
+    )
     assert bad2.status_code == 401
 
 

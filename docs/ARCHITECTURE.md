@@ -24,8 +24,9 @@ never touches broker credentials and never fakes data it does not have.
 
 ## Trust boundaries
 
-1. **User ↔ backend**: JWT bearer tokens (30 min) with single-use rotating refresh tokens; argon2
-   password hashes; per-user isolation enforced at the query layer (`user_id` on every scoped table).
+1. **Device ↔ backend**: local-first, no cloud login. Each trading account is paired with an
+   on-device secret; the app exchanges it for a short-lived account-scoped JWT. MT5 login/password/
+   server stay on-device. Isolation is enforced per account (the token scopes every query).
 2. **Backend ↔ EA**: per-account API secret (stored as SHA-256) exchanged for a short-lived EA token.
    The EA only receives commands for its own account; the backend only accepts results for dispatched
    commands (idempotent, terminal-state protected).

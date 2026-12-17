@@ -94,7 +94,9 @@ async def make_account(client: AsyncClient, _headers: dict | None = None, **over
     r = await client.post("/api/v1/auth/pair", json=payload)
     assert r.status_code == 201, r.text
     pair = r.json()
-    tok = await client.post("/api/v1/auth/token", json={"account_id": pair["account_id"], "api_secret": pair["api_secret"]})
+    tok = await client.post(
+        "/api/v1/auth/token", json={"account_id": pair["account_id"], "api_secret": pair["api_secret"]}
+    )
     assert tok.status_code == 200, tok.text
     headers = {"Authorization": f"Bearer {tok.json()['access_token']}"}
     # Fetch the account view to get display/state fields.

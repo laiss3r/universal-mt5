@@ -47,20 +47,54 @@ class FakeMt5:
 
     def __init__(self):
         self.positions = [
-            SimpleNamespace(ticket=11, symbol="EURUSD", type=0, volume=0.10, price_open=1.085,
-                            price_current=1.086, sl=1.08, tp=1.09, profit=10.0, swap=0.0, magic=26051987,
-                            comment="t", time=1700000000),
+            SimpleNamespace(
+                ticket=11,
+                symbol="EURUSD",
+                type=0,
+                volume=0.10,
+                price_open=1.085,
+                price_current=1.086,
+                sl=1.08,
+                tp=1.09,
+                profit=10.0,
+                swap=0.0,
+                magic=26051987,
+                comment="t",
+                time=1700000000,
+            ),
         ]
         self.deals = [
-            SimpleNamespace(ticket=21, order=20, symbol="EURUSD", type=0, entry=0, volume=0.10,
-                            price=1.085, profit=0.0, commission=-0.5, swap=0.0, balance=10000.0,
-                            magic=26051987, comment="d", reason=0, time=1700000000),
+            SimpleNamespace(
+                ticket=21,
+                order=20,
+                symbol="EURUSD",
+                type=0,
+                entry=0,
+                volume=0.10,
+                price=1.085,
+                profit=0.0,
+                commission=-0.5,
+                swap=0.0,
+                balance=10000.0,
+                magic=26051987,
+                comment="d",
+                reason=0,
+                time=1700000000,
+            ),
         ]
         self.sent = []
 
     def account_info(self):
-        return SimpleNamespace(login=51234567, server="Deriv-Demo", currency="USD", balance=10000.0,
-                               equity=10010.0, margin=10.0, margin_free=10000.0, leverage=500)
+        return SimpleNamespace(
+            login=51234567,
+            server="Deriv-Demo",
+            currency="USD",
+            balance=10000.0,
+            equity=10010.0,
+            margin=10.0,
+            margin_free=10000.0,
+            leverage=500,
+        )
 
     def positions_get(self):
         return tuple(self.positions)
@@ -70,7 +104,9 @@ class FakeMt5:
 
     def order_send(self, request):
         self.sent.append(request)
-        return SimpleNamespace(retcode=10009, order=900, deal=901, price=1.0851, volume=request.get("volume", 0.0), comment="ok")
+        return SimpleNamespace(
+            retcode=10009, order=900, deal=901, price=1.0851, volume=request.get("volume", 0.0), comment="ok"
+        )
 
 
 def make_bridge(http=None, mt5=None, **cfg_overrides):
@@ -99,8 +135,16 @@ def test_auth_failure_is_reported():
 def test_heartbeat_sends_account_state():
     bridge, http, cfg = make_bridge()
     bridge.client.auth()
-    http.responses["/heartbeat"] = FakeResponse(200, {"server_time": "2026-01-01T00:00:00Z", "pending_commands": 0,
-                                                      "trading_enabled": True, "risk_limits": {}, "config": {}})
+    http.responses["/heartbeat"] = FakeResponse(
+        200,
+        {
+            "server_time": "2026-01-01T00:00:00Z",
+            "pending_commands": 0,
+            "trading_enabled": True,
+            "risk_limits": {},
+            "config": {},
+        },
+    )
     data = bridge.heartbeat()
     assert data["trading_enabled"] is True
     hb = [c for c in http.calls if c[1].endswith("/heartbeat")][0][2]
@@ -111,8 +155,9 @@ def test_heartbeat_sends_account_state():
 def test_command_rejected_by_client_risk_when_positions_maxed():
     bridge, http, cfg = make_bridge(max_positions=1)
     bridge.client.auth()
-    http.responses["/ea/commands"] = FakeResponse(200, [{"id": "cmd-1", "action": "open", "side": "buy",
-                                                         "symbol": "EURUSD", "volume": 0.1}])
+    http.responses["/ea/commands"] = FakeResponse(
+        200, [{"id": "cmd-1", "action": "open", "side": "buy", "symbol": "EURUSD", "volume": 0.1}]
+    )
     bridge.pull_commands()
     result_post = [c for c in http.calls if c[1].endswith("/commands/cmd-1/result")][0][2]
     assert result_post["status"] == "rejected" and result_post["retcode"] == "RISK_LIMIT"
@@ -122,8 +167,9 @@ def test_command_rejected_by_client_risk_when_positions_maxed():
 def test_dry_run_never_trades():
     bridge, http, cfg = make_bridge(dry_run=True)
     bridge.client.auth()
-    http.responses["/ea/commands"] = FakeResponse(200, [{"id": "cmd-2", "action": "open", "side": "buy",
-                                                         "symbol": "EURUSD", "volume": 0.1}])
+    http.responses["/ea/commands"] = FakeResponse(
+        200, [{"id": "cmd-2", "action": "open", "side": "buy", "symbol": "EURUSD", "volume": 0.1}]
+    )
     bridge.pull_commands()
     result_post = [c for c in http.calls if c[1].endswith("/commands/cmd-2/result")][0][2]
     assert result_post["retcode"] == "DRY_RUN"
@@ -133,8 +179,11 @@ def test_dry_run_never_trades():
 def test_open_command_executes_and_reports_fill():
     bridge, http, cfg = make_bridge()
     bridge.client.auth()
-    http.responses["/ea/commands"] = FakeResponse(200, [{"id": "cmd-3", "action": "open", "side": "buy",
-                                                         "symbol": "EURUSD", "volume": 0.1, "sl": 1.08, "tp": 1.09}])
+    http.responses["/ea/commands"] = FakeResponse(
+        200,
+        [{"id": "cmd-3", "action": "open", "side": "buy", "symbol": "EURUSD", "volume": 0.1, "sl": 1.08, "tp": 1.09}],
+    )
+
     # order_send path imports MetaTrader5; patch the module lookup
     class FakeModule:
         ORDER_TYPE_BUY = 0
@@ -180,6 +229,7 @@ def test_daily_loss_anchor_blocks_after_loss():
     bridge, http, cfg = make_bridge(max_daily_loss_pct=1.0, client_risk=True)
     bridge.client.auth()
     bridge._update_anchors(10000.0, 10000.0)
-    bridge.mt5.account_info = lambda: SimpleNamespace(login=1, server="s", currency="USD", balance=9800.0,
-                                                      equity=9800.0, margin=0.0, margin_free=9800.0, leverage=500)
+    bridge.mt5.account_info = lambda: SimpleNamespace(
+        login=1, server="s", currency="USD", balance=9800.0, equity=9800.0, margin=0.0, margin_free=9800.0, leverage=500
+    )
     assert bridge._risk_allows_open() is False

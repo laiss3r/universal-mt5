@@ -2,6 +2,21 @@
 
 All notable changes to Universal MT5 are documented here. Versions follow semantic versioning.
 
+## [Unreleased]
+
+### Changed
+- **Local-first authentication.** The app no longer stores logins or creates accounts in the cloud.
+  Identity is the trading account itself, authenticated with an on-device pairing secret — the same
+  way an MT5 terminal uses locally-saved account credentials. Login is optional: the app opens
+  straight to the dashboard (or an MT5-style "connect account" form on first run).
+- MT5 account login, password and server are stored only on-device (Android Keystore-encrypted) and
+  never sent to the backend. The backend stores an opaque account reference + secret hash only.
+- Removed user registration, email/password login, and refresh-token sessions. Authentication is
+  `POST /auth/pair` (create a relay channel) + `POST /auth/token` (exchange the on-device secret for a
+  short-lived account token).
+- Android "Accounts" screen now lists locally-saved MT5 accounts and switches between them, like the
+  MT5 terminal's account switcher.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added

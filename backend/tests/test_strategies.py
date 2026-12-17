@@ -319,9 +319,7 @@ async def test_runner_respects_trading_disabled(client: AsyncClient, registered:
     await client.post("/api/v1/ea/symbols", headers=ea, json={"symbols": SYMBOLS})
     await ea_heartbeat(client, ea, account)
     await _seed_candles(client, ea, [1.0] * 70 + [1.01])
-    await client.post(
-        "/api/v1/trading/emergency-stop", headers=account["headers"], json={"account_id": account["id"]}
-    )
+    await client.post("/api/v1/trading/emergency-stop", headers=account["headers"], json={"account_id": account["id"]})
     await client.post(
         "/api/v1/strategies",
         headers=account["headers"],

@@ -1,6 +1,7 @@
 package com.universalmt5.app.ui.dashboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,7 +194,7 @@ fun DashboardScreen(container: AppContainer, user: UserOut, nav: NavController) 
             }
 
             item {
-                SectionHeader("Market watch", subtitle = "Streamed live from your EA")
+                SectionHeader("Market watch", subtitle = "Live broker prices · tap for chart", trailing = { TextButton2("See all") { nav.navigate(Routes.QUOTES) } })
                 Spacer(Modifier.height(8.dp))
                 if (data.market.isEmpty()) {
                     EmptyState(
@@ -202,7 +203,7 @@ fun DashboardScreen(container: AppContainer, user: UserOut, nav: NavController) 
                         message = "Connect an Expert Advisor to stream live quotes into your dashboard.",
                     )
                 } else {
-                    data.market.take(6).forEach { s -> MarketRow(s.symbol, s.last_price, s.digits, s.last_change_percent) }
+                    data.market.take(6).forEach { s -> MarketRow(s.symbol, s.last_price, s.digits, s.last_change_percent) { nav.navigate(Routes.chart(s.symbol)) } }
                 }
             }
 
@@ -342,9 +343,9 @@ private fun RiskBar(label: String, value: Double, max: Double, asCount: Boolean 
 }
 
 @Composable
-private fun MarketRow(symbol: String, price: Double, digits: Int, changePercent: Double) {
+private fun MarketRow(symbol: String, price: Double, digits: Int, changePercent: Double, onClick: () -> Unit) {
     val tone = if (changePercent > 0) Tone.Positive else if (changePercent < 0) Tone.Negative else Tone.Neutral
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(symbol, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         }

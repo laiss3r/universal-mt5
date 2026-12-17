@@ -2,6 +2,18 @@
 
 All notable changes to Universal MT5 are documented here. Versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+- **MT5 terminal experience.** New **Chart** screen (candlesticks, M1–D1 timeframe switch, live
+  Bid/Ask/Spread header) and an MT5-style **Quotes** market watch (live Bid/Ask/Spread + daily
+  change), both fed by the live EA↔broker connection. Tap any quote to open its chart.
+- **One-tap trading** from the chart (Buy/Sell at market with volume, optional SL/TP in points).
+- **Broker & server search suggestions** in the connect-account form: type a few characters and get
+  matching brokers/servers (plus your previously saved servers).
+- Live **broker-connection status** ("Broker connected" / "No connection") reflecting the real EA
+  heartbeat.
+
 ## [1.1.0] - 2026-12-17
 
 ### Changed

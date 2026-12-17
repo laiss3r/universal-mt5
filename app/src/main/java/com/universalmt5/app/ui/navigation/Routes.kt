@@ -16,6 +16,8 @@ object Routes {
     const val STRATEGY_DETAIL = "strategies/{strategyId}"
     const val AI = "ai"
     const val SETTINGS = "settings"
+    const val QUOTES = "quotes"
+    const val CHART = "chart/{symbol}"
 
     fun accountDetail(id: String) = "accounts/$id"
     fun accountForm(editId: String? = null) = if (editId == null) "accounts-form" else "accounts-form?editId=$editId"
@@ -23,4 +25,5 @@ object Routes {
     fun strategyForm(strategyId: String? = null, accountId: String? = null) =
         "strategies-form?strategyId=${strategyId ?: ""}&accountId=${accountId ?: ""}"
     fun strategyDetail(id: String) = "strategies/$id"
+    fun chart(symbol: String) = "chart/$symbol"
 }

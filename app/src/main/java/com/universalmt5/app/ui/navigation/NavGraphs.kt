@@ -38,8 +38,10 @@ import com.universalmt5.app.ui.accounts.AccountDetailScreen
 import com.universalmt5.app.ui.accounts.AccountFormScreen
 import com.universalmt5.app.ui.accounts.AccountsScreen
 import com.universalmt5.app.ui.ai.AiScreen
+import com.universalmt5.app.ui.chart.ChartScreen
 import com.universalmt5.app.ui.dashboard.DashboardScreen
 import com.universalmt5.app.ui.risk.RiskScreen
+import com.universalmt5.app.ui.quotes.QuotesScreen
 import com.universalmt5.app.ui.settings.SettingsScreen
 import com.universalmt5.app.ui.strategies.StrategyDetailScreen
 import com.universalmt5.app.ui.strategies.StrategyFormScreen
@@ -127,6 +129,10 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                 StrategyDetailScreen(container, nav, entry.arguments?.getString("strategyId").orEmpty())
             }
             composable(Routes.AI) { AiScreen(container, user, nav) }
+            composable(Routes.QUOTES) { QuotesScreen(container, nav) }
+            composable(Routes.CHART, arguments = listOf(navArgument("symbol") { type = NavType.StringType })) { entry ->
+                ChartScreen(container, nav, entry.arguments?.getString("symbol").orEmpty())
+            }
             composable(Routes.SETTINGS) { SettingsScreen(container, user, nav) }
         }
     }

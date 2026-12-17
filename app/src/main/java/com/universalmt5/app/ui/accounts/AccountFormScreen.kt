@@ -31,12 +31,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.universalmt5.app.di.AppContainer
+import com.universalmt5.app.domain.BrokerCatalog
 import com.universalmt5.app.ui.common.BaseViewModel
 import com.universalmt5.app.ui.common.containerFactory
 import com.universalmt5.app.ui.components.ErrorBanner
 import com.universalmt5.app.ui.components.NumberField
 import com.universalmt5.app.ui.components.PrimaryButton
 import com.universalmt5.app.ui.components.SegmentedButtons
+import com.universalmt5.app.ui.components.SuggestionTextField
 import com.universalmt5.app.ui.components.Tone
 import com.universalmt5.app.ui.components.UmtTextField
 import com.universalmt5.app.ui.theme.UmtColors
@@ -125,8 +127,15 @@ fun AccountFormScreen(container: AppContainer, nav: NavController, editId: Strin
         )
         if (message != null) ErrorBanner(message!!.text, tone = if (message!!.isError) Tone.Negative else Tone.Positive)
 
-        Text("Broker", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SegmentedButtons(brokers.map { it.replace('_', ' ') }, selected = brokers.indexOf(broker).coerceAtLeast(0), onSelect = { broker = brokers[it] })
+        val savedServers = remember { runCatching { container.session.localAccounts().map { it.server } }.getOrDefault(emptyList()) }
+        SuggestionTextField(
+            value = broker,
+            onValueChange = { broker = it },
+            label = "Broker (type to search)",
+            suggestions = BrokerCatalog.brokers,
+            filter = { q, _ -> BrokerCatalog.suggestBrokers(q) },
+            supportingText = "e.g. deriv, exness, xm — start typing for suggestions",
+        )
 
         UmtTextField(name, { name = it }, "Account name (e.g. Deriv Demo)")
         NumberField(login, { login = it }, "MT5 account login (number)", allowDecimal = false)
@@ -141,7 +150,14 @@ fun AccountFormScreen(container: AppContainer, nav: NavController, editId: Strin
                 }
             },
         )
-        UmtTextField(server, { server = it }, "Broker server (e.g. Deriv-Demo)")
+        SuggestionTextField(
+            value = server,
+            onValueChange = { server = it },
+            label = "Broker server (type to search)",
+            suggestions = BrokerCatalog.suggestServers("", broker, savedServers).ifEmpty { savedServers },
+            filter = { q, _ -> BrokerCatalog.suggestServers(q, broker, savedServers) },
+            supportingText = "e.g. Deriv-Demo, Exness-Real — matches your broker and saved servers",
+        )
 
         Text("Account type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SegmentedButtons(types.map { it.replaceFirstChar { c -> c.uppercase() } }, selected = types.indexOf(type).coerceAtLeast(0), onSelect = { type = types[it] })

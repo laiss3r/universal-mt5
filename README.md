@@ -24,6 +24,9 @@ MT5 terminal) — never in the cloud.
 
 **Android app**
 - Local-first, MT5-style: account logins are saved on-device (optional sign-in, no cloud account)
+- Broker & server fields with search-style suggestions as you type (like MT5)
+- MT5-style **Quotes** (live Bid/Ask/Spread) and **Chart** (candlesticks, M1–D1 timeframes)
+- One-tap Buy/Sell from the chart; live broker-connection status
 - Premium dark dashboard: equity curve, balance, day P&L, floating P/L, market watch, live status
 - Multiple broker accounts, switching, EA setup (account ID + one-time secret), trading toggle
 - Manual trading: order ticket with risk-% sizing preview, SL/TP in points, positions with close/modify

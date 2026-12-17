@@ -1,0 +1,249 @@
+package com.universalmt5.app.ui.chart
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import com.universalmt5.app.data.model.CandleOut
+import com.universalmt5.app.data.model.OrderRequest
+import com.universalmt5.app.data.model.SymbolInfoOut
+import com.universalmt5.app.di.AppContainer
+import com.universalmt5.app.domain.Formatters
+import com.universalmt5.app.domain.RiskCalculator
+import com.universalmt5.app.ui.common.BaseViewModel
+import com.universalmt5.app.ui.common.containerFactory
+import com.universalmt5.app.ui.components.CandleChart
+import com.universalmt5.app.ui.components.ErrorBanner
+import com.universalmt5.app.ui.components.NumberField
+import com.universalmt5.app.ui.components.Overline
+import com.universalmt5.app.ui.components.SegmentedButtons
+import com.universalmt5.app.ui.components.StatusBadge
+import com.universalmt5.app.ui.components.Tone
+import com.universalmt5.app.ui.components.UmtCard
+import com.universalmt5.app.ui.components.pnlTone
+import com.universalmt5.app.ui.theme.UmtColors
+import kotlinx.coroutines.flow.first
+
+class ChartViewModel(private val container: AppContainer) : BaseViewModel() {
+    val candles = mutableStateOf<List<CandleOut>>(emptyList())
+    val info = mutableStateOf<SymbolInfoOut?>(null)
+    val timeframe = mutableStateOf("M15")
+    val loading = mutableStateOf(false)
+    val orderBusy = mutableStateOf(false)
+    val connected = mutableStateOf(false)
+
+    fun load(symbol: String) {
+        loading.value = candles.value.isEmpty()
+        safeRun(onSuccess = { loading.value = false }) {
+            runCatching { container.market.refreshSymbols() }
+            info.value = runCatching { container.market.symbolInfo(symbol) }.getOrNull()
+            candles.value = container.market.candles(symbol, timeframe.value, limit = 240, allowCache = false)
+            container.accounts.refresh()
+            val online = container.accounts.accounts.first().any { it.status == "online" }
+            connected.value = online
+        }
+    }
+
+    fun setTimeframe(symbol: String, tf: String) {
+        timeframe.value = tf
+        load(symbol)
+    }
+
+    /** One-tap market order from the chart (like MT5's Buy/Sell buttons). */
+    fun quickOrder(symbol: String, side: String, volume: Double, slPoints: Double?, tpPoints: Double?) {
+        val accountId = container.session.activeAccount.value?.accountId ?: return
+        orderBusy.value = true
+        safeRun(onSuccess = { orderBusy.value = false }) {
+            val inf = info.value
+            var sl: Double? = null
+            var tp: Double? = null
+            if (inf != null) {
+                val entry = if (side == "buy") inf.ask else inf.bid
+                val up = side == "sell" // SL on the losing side
+                sl = slPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = up) }
+                tp = tpPoints?.let { RiskCalculator.priceFromPoints(entry, it, inf.point, up = !up) }
+            }
+            container.trading.placeOrder(
+                OrderRequest(account_id = accountId, symbol = symbol, side = side, volume = volume, sl = sl, tp = tp),
+            )
+            emitMessage("Order sent to the broker via your Expert Advisor.", isError = false)
+            load(symbol)
+        }
+    }
+}
+
+@Composable
+fun ChartScreen(container: AppContainer, nav: NavController, symbol: String) {
+    val vm: ChartViewModel = viewModel(factory = containerFactory(container) { ChartViewModel(it) })
+    val candles by vm.candles
+    val info by vm.info
+    val timeframe by vm.timeframe
+    val loading by vm.loading
+    val connected by vm.connected
+    val message by vm.message.collectAsState()
+
+    var lots by remember { mutableStateOf("0.01") }
+    var slPoints by remember { mutableStateOf("") }
+    var tpPoints by remember { mutableStateOf("") }
+
+    LaunchedEffect(symbol) { vm.load(symbol) }
+
+    val digits = info?.digits ?: 5
+    val bid = info?.bid ?: 0.0
+    val ask = info?.ask ?: 0.0
+    val spread = if (info != null && info!!.point > 0) ((ask - bid) / info!!.point).toInt() else 0
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+            Text(symbol, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.weight(1f))
+            StatusBadge(
+                if (connected) "Broker connected" else "No connection",
+                if (connected) Tone.Positive else Tone.Neutral,
+            )
+        }
+
+        if (message != null) {
+            Spacer(Modifier.height(8.dp))
+            ErrorBanner(message!!.text, tone = if (message!!.isError) Tone.Negative else Tone.Positive)
+        }
+
+        // Live bid/ask + spread (MT5 quote header)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuoteBox("BID", Formatters.price(bid, digits), UmtColors.Loss, Modifier.weight(1f))
+            QuoteBox("ASK", Formatters.price(ask, digits), UmtColors.Profit, Modifier.weight(1f))
+            QuoteBox("SPREAD", "$spread", UmtColors.TextSecondary, Modifier.weight(1f))
+        }
+
+        // Timeframe selector
+        Spacer(Modifier.height(12.dp))
+        val tfs = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
+        SegmentedButtons(tfs, selected = tfs.indexOf(timeframe).coerceAtLeast(0), onSelect = { vm.setTimeframe(symbol, tfs[it]) })
+
+        // Candlestick chart
+        Spacer(Modifier.height(12.dp))
+        UmtCard {
+            Overline("PRICE CHART · $timeframe")
+            Spacer(Modifier.height(8.dp))
+            if (candles.isEmpty()) {
+                Text(
+                    if (loading) "Loading chart data…" else "No candle data yet. Connect your EA to stream $symbol prices.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                CandleChart(candles = candles, digits = digits, modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        // One-tap trade (MT5 Buy/Sell)
+        Spacer(Modifier.height(12.dp))
+        UmtCard {
+            Overline("QUICK TRADE")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(lots, { lots = it }, "Volume (lots)", modifier = Modifier.weight(1f))
+                NumberField(slPoints, { slPoints = it }, "SL (points)", modifier = Modifier.weight(1f))
+                NumberField(tpPoints, { tpPoints = it }, "TP (points)", modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TradeButton(
+                    label = "SELL ${Formatters.price(bid, digits)}",
+                    color = UmtColors.Loss,
+                    icon = Icons.Filled.TrendingDown,
+                    enabled = !vm.orderBusy.value && connected,
+                    modifier = Modifier.weight(1f),
+                ) { vm.quickOrder(symbol, "sell", lots.toDoubleOrNull() ?: 0.01, slPoints.toDoubleOrNull(), tpPoints.toDoubleOrNull()) }
+                TradeButton(
+                    label = "BUY ${Formatters.price(ask, digits)}",
+                    color = UmtColors.Profit,
+                    icon = Icons.Filled.TrendingUp,
+                    enabled = !vm.orderBusy.value && connected,
+                    modifier = Modifier.weight(1f),
+                ) { vm.quickOrder(symbol, "buy", lots.toDoubleOrNull() ?: 0.01, slPoints.toDoubleOrNull(), tpPoints.toDoubleOrNull()) }
+            }
+            if (!connected) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Connect your Expert Advisor to trade live broker prices.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UmtColors.Warning,
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun QuoteBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(UmtColors.SurfaceHigh).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Overline(label)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun TradeButton(
+    label: String,
+    color: Color,
+    icon: ImageVector,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(52.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.width(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
+    }
+}

@@ -4,6 +4,8 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
 ### Added
 - **Autonomous live trading engine.** A real, continuously-running bot (backend) that analyses live
   EA-synchronised market data, generates BUY/SELL signals with the **CHRIS1 SCALPER** (XAUUSD gold
@@ -20,8 +22,6 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 - **Live Bot Dashboard** (Android) — bot status, live performance (orders, wins, losses, win rate,
   realized/floating/total profit, equity), open positions, and recent activity, all from the real
   account; with the full bot control panel.
-
-## [Unreleased]
 
 ### Changed
 - **MT5-accurate navigation and layout.** The app now mirrors the MT5 mobile UI: a 5-tab bottom bar

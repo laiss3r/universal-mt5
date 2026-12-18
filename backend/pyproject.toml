@@ -1,6 +1,6 @@
 [project]
 name = "universal-mt5-backend"
-version = "1.3.0"
+version = "1.4.0"
 description = "Universal MT5 — secure backend for multi-broker MT5 trading automation"
 requires-python = ">=3.11"
 

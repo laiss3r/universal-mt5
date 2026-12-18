@@ -4,6 +4,8 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
 ### Added
 - **Live automation panel.** The Trading Bot screen now mirrors the dedicated bot-control panels
   used for XAUUSD gold scalping: a daily profit-target progress bar, **ORDERS / OPEN NOW / TIME

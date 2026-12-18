@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -58,8 +59,9 @@ fun UmtDrawer(
         drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
     ) {
         Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
-            AccountHeader(user, isDemo)
+            AccountHeader(user, isDemo, onNavigate)
             Spacer(Modifier.height(8.dp))
+            MenuItem(Icons.Filled.Link, "Connect to MT5") { onNavigate(Routes.CONNECT); onClose() }
             MenuItem(Icons.AutoMirrored.Filled.ShowChart, "Trade") { onNavigate(Routes.TRADE); onClose() }
             MenuItem(Icons.Filled.Newspaper, "News") { onNote("News feeds are not part of this build."); onClose() }
             MenuItem(Icons.Filled.AccountBalanceWallet, "Mailbox") { onNote("Mailbox is not part of this build."); onClose() }
@@ -76,7 +78,7 @@ fun UmtDrawer(
 }
 
 @Composable
-private fun AccountHeader(user: UserOut, isDemo: Boolean) {
+private fun AccountHeader(user: UserOut, isDemo: Boolean, onNavigate: (String) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(UmtColors.Brand), contentAlignment = Alignment.Center) {
@@ -96,10 +98,13 @@ private fun AccountHeader(user: UserOut, isDemo: Boolean) {
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onNavigate(Routes.CONNECT) }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(Icons.Filled.Edit, contentDescription = null, tint = UmtColors.Info, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Manage accounts", style = MaterialTheme.typography.bodyMedium, color = UmtColors.Info)
+        Text("Connect / manage accounts", style = MaterialTheme.typography.bodyMedium, color = UmtColors.Info)
     }
 }
 

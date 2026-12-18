@@ -52,6 +52,7 @@ import com.universalmt5.app.ui.ai.AiScreen
 import com.universalmt5.app.ui.bot.BotScreen
 import com.universalmt5.app.ui.chart.ChartScreen
 import com.universalmt5.app.ui.connect.BrokerLoginScreen
+import com.universalmt5.app.ui.connect.ConnectMt5Screen
 import com.universalmt5.app.ui.connect.FindBrokerScreen
 import com.universalmt5.app.ui.dashboard.DashboardScreen
 import com.universalmt5.app.ui.menu.UmtDrawer
@@ -178,6 +179,7 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                 composable(Routes.BOT) { BotScreen(container, nav) }
                 composable(Routes.SETTINGS) { SettingsScreen(container, user, nav) }
                 composable(Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
+                composable(Routes.CONNECT) { ConnectMt5Screen(container, nav) }
                 composable(Routes.BROKER_LOGIN, arguments = listOf(navArgument("brokerId") { type = NavType.StringType })) { entry ->
                     BrokerLoginScreen(container, nav, entry.arguments?.getString("brokerId").orEmpty())
                 }
@@ -224,5 +226,6 @@ private fun titleFor(route: String?): String = when (route) {
     Routes.AI -> "AI Assistant"
     Routes.RISK -> "Risk"
     Routes.SETTINGS -> "Settings"
+    Routes.CONNECT, Routes.FIND_BROKER, Routes.BROKER_LOGIN -> "Connect to MT5"
     else -> "Universal MT5"
 }

@@ -189,7 +189,7 @@ fun BotScreen(container: AppContainer, nav: NavController) {
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
-                        onClick = { nav.navigate(Routes.ACCOUNT_FORM) },
+                        onClick = { nav.navigate(Routes.CONNECT) },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) { Text("Connect MT5 account") }

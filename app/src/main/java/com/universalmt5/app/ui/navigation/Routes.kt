@@ -24,6 +24,7 @@ object Routes {
     const val CHART = "chart/{symbol}"
     const val FIND_BROKER = "find-broker"
     const val BROKER_LOGIN = "broker-login/{brokerId}"
+    const val CONNECT = "connect"
 
     fun accountDetail(id: String) = "accounts/$id"
     fun accountForm(editId: String? = null) = if (editId == null) "accounts-form" else "accounts-form?editId=$editId"

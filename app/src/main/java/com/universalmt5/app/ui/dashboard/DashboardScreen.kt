@@ -193,7 +193,7 @@ fun DashboardScreen(container: AppContainer, user: UserOut, nav: NavController) 
                 Spacer(Modifier.height(4.dp))
                 Text(
                     if (container.demo.isSimulated) "The terminal is running on a built-in market simulator (no broker connected). Prices and trades are simulated."
-                    else "Connected to a live MT5 broker via MetaApi. Account, balances and trading are real.",
+                    else "Connected to a live MT5 broker through your own terminal bridge. Account, balances and trading are real.",
                     style = MaterialTheme.typography.bodySmall,
                     color = UmtColors.TextMuted,
                 )

@@ -4,6 +4,18 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+### Added
+- **Connect to MT5 screen.** A dedicated, unmissable place to connect the app to a real MT5 account:
+  a banner on the Quotes home screen, a drawer item, and entries from the bot and settings screens.
+  It shows the two **free** paths — broker login (search your broker, server, login, password — same
+  as the MT5 app) and the free Expert Advisor bridge that links your own MT5 terminal for live
+  prices, positions and real execution.
+
+### Changed
+- **Completely free — removed the paid MetaApi option from the UI.** The app now connects to MT5
+  exclusively through your broker account and your own terminal bridge: no paid cloud middleman,
+  no API keys, no subscriptions. Broker credentials stay with the Expert Advisor on your terminal.
+
 ## [1.4.0] - 2026-12-18
 
 ### Added

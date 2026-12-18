@@ -20,6 +20,7 @@ object Routes {
     const val CHARTS = "charts"
     const val TRADE = "trade"
     const val MESSAGES = "messages"
+    const val BOT = "bot"
     const val CHART = "chart/{symbol}"
     const val FIND_BROKER = "find-broker"
     const val BROKER_LOGIN = "broker-login/{brokerId}"

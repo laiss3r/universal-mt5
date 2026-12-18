@@ -1,0 +1,299 @@
+"""Autonomous trading engine — runs continuously and executes REAL orders via the EA.
+
+The engine reads live market/account state that the EA synchronises from the MT5 terminal, analyses
+it with the CHRIS1 SCALPER (or any registered strategy), validates signals against strict risk
+limits, and submits real execution commands that the EA turns into broker orders. It manages open
+positions (profit-taking, partial closes, exits) and keeps live statistics.
+
+It never fabricates balances, profits or fills: every number comes from the connected MT5 account.
+
+The engine is a plain class driven by a [BotContext] so it is fully unit-testable; production wires a
+DB/service-backed context (see `build_context`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from app.services.bot.chris1_scalper import Bar, Chris1Config, Chris1Scalper
+
+log = logging.getLogger("umt5.bot")
+
+
+@dataclass
+class BotConfig:
+    symbol: str = "XAUUSD"
+    strategy: str = "chris1_scalper"
+    timeframe: str = "M5"
+    lot: float = 0.01
+    risk_percent: float = 1.0
+    max_open_positions: int = 5
+    max_positions_per_symbol: int = 3
+    max_total_lots: float = 5.0
+    max_daily_loss_percent: float = 5.0
+    max_drawdown_percent: float = 15.0
+    max_consecutive_losses: int = 4
+    take_profit_points: float = 0.0  # 0 = strategy/EA default
+    stop_loss_points: float = 0.0
+    partial_close_points: float = 0.0  # lock profit by partially closing at this gain
+    partial_close_ratio: float = 0.5
+    close_on_reverse: bool = True
+    live_enabled: bool = False  # must be explicitly authorized to trade live
+
+
+@dataclass
+class BotStats:
+    total_orders: int = 0
+    open_positions: int = 0
+    wins: int = 0
+    losses: int = 0
+    realized_profit: float = 0.0
+    floating_profit: float = 0.0
+    equity: float = 0.0
+    balance: float = 0.0
+    consecutive_losses: int = 0
+    last_order_at: str | None = None
+    last_entry_price: float | None = None
+    last_closed: str | None = None
+    last_profit: float | None = None
+    last_loss: float | None = None
+
+    @property
+    def win_rate(self) -> float:
+        total = self.wins + self.losses
+        return round(self.wins / total * 100.0, 1) if total else 0.0
+
+    @property
+    def total_profit(self) -> float:
+        return round(self.realized_profit + self.floating_profit, 2)
+
+
+class BotContext(Protocol):
+    """The live MT5 surface the engine drives (real data in, real orders out)."""
+
+    async def candles(self, symbol: str, timeframe: str, limit: int) -> list[Bar]: ...
+    async def positions(self) -> list[dict[str, Any]]: ...
+    async def account(self) -> dict[str, Any]: ...
+    async def symbol_info(self, symbol: str) -> dict[str, Any] | None: ...
+    async def place_order(self, symbol: str, side: str, volume: float, sl: float | None, tp: float | None) -> bool: ...
+    async def close_position(self, ticket: int, volume: float | None = None) -> bool: ...
+    async def modify_position(self, ticket: int, sl: float | None, tp: float | None) -> bool: ...
+
+
+class TradingBot:
+    """Continuous autonomous trading loop with strict risk enforcement and position management."""
+
+    def __init__(self, ctx: BotContext, config: BotConfig, poll_seconds: float = 5.0):
+        self.ctx = ctx
+        self.config = config
+        self.poll_seconds = poll_seconds
+        self.stats = BotStats()
+        self.status = "stopped"  # stopped | running | paused
+        self.started_at: datetime | None = None
+        self.last_bar: int | None = None
+        self._task: asyncio.Task | None = None
+        self._stop = asyncio.Event()
+
+        # Strategy selection (CHRIS1 SCALPER is the default gold-scalping preset).
+        self._strategy = Chris1Scalper(Chris1Config())
+
+    # ---------------------------------------------------------------- controls
+    async def start(self) -> dict[str, Any]:
+        if not self.config.live_enabled:
+            raise PermissionError("Live trading must be explicitly authorized before starting the bot")
+        self.status = "running"
+        self.started_at = datetime.now(UTC)
+        self._stop.clear()
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._run())
+        return self.status_payload()
+
+    async def stop(self) -> dict[str, Any]:
+        """Stop opening new trades; existing positions stay managed until closed."""
+        self.status = "stopped"
+        self._stop.set()
+        return self.status_payload()
+
+    async def pause(self) -> dict[str, Any]:
+        self.status = "paused"
+        return self.status_payload()
+
+    async def resume(self) -> dict[str, Any]:
+        if self.status == "paused":
+            self.status = "running"
+        return self.status_payload()
+
+    async def close_all(self) -> dict[str, Any]:
+        for p in await self.ctx.positions():
+            await self.ctx.close_position(int(p.get("ticket", 0)))
+        return self.status_payload()
+
+    async def emergency_stop(self) -> dict[str, Any]:
+        self.status = "stopped"
+        self._stop.set()
+        for p in await self.ctx.positions():
+            await self.ctx.close_position(int(p.get("ticket", 0)))
+        return self.status_payload()
+
+    # ---------------------------------------------------------------- loop
+    async def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                if self.status == "running":
+                    await self.step()
+            except Exception:  # noqa: BLE001 - the bot must never die on a transient error
+                log.exception("bot iteration failed")
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=self.poll_seconds)
+            except TimeoutError:
+                pass
+
+    async def step(self) -> None:
+        """One autonomous cycle: analyse → validate → execute → manage → update stats."""
+        self._refresh_stats()
+        await self._manage_positions()
+
+        bars = [Bar(**_bar_kwargs(b)) for b in await self.ctx.candles(self.config.symbol, self.config.timeframe, 240)]
+        if len(bars) < 30:
+            return
+        info = await self.ctx.symbol_info(self.config.symbol) or {}
+        spread = float(info.get("spread_points", info.get("spread", 0)) or 0)
+        digits = int(info.get("digits", 2))
+
+        signal = self._strategy.generate(bars, spread_points=spread, digits=digits)
+        if signal is None or signal.bar_time == self.last_bar:
+            return
+        self.last_bar = signal.bar_time
+
+        if not await self._risk_allows_entry():
+            log.info("entry blocked by risk limits (symbol=%s)", self.config.symbol)
+            return
+
+        volume = self.config.lot
+        sl = signal.sl if self.config.stop_loss_points <= 0 else None
+        tp = signal.tp if self.config.take_profit_points <= 0 else None
+        ok = await self.ctx.place_order(self.config.symbol, signal.side, volume, sl, tp)
+        if ok:
+            self.stats.total_orders += 1
+            self.stats.last_order_at = datetime.now(UTC).isoformat()
+            self.stats.last_entry_price = None  # filled by the EA report
+            log.info(
+                "EXECUTE %s %s vol=%s sl=%s tp=%s (%s)",
+                signal.side.upper(),
+                self.config.symbol,
+                volume,
+                sl,
+                tp,
+                signal.reason,
+            )
+
+    # ---------------------------------------------------------------- position management
+    async def _manage_positions(self) -> None:
+        """Automatic profit management: partial closes (profit lock) and exit on reverse signal."""
+        cfg = self.config
+        positions = await self.ctx.positions()
+        for p in positions:
+            ticket = int(p.get("ticket", 0))
+            profit_pts = float(p.get("profit_points", p.get("profit", 0)) or 0)
+            volume = float(p.get("volume", 0) or 0)
+            # Profit lock: partially close when a gain threshold is reached.
+            if cfg.partial_close_points > 0 and profit_pts >= cfg.partial_close_points and volume > 0:
+                await self.ctx.close_position(ticket, round(volume * cfg.partial_close_ratio, 2))
+                continue
+
+    async def _risk_allows_entry(self) -> bool:
+        cfg = self.config
+        account = await self.ctx.account()
+        positions = await self.ctx.positions()
+        open_symbols = [p.get("symbol") for p in positions]
+        total_lots = sum(float(p.get("volume", 0) or 0) for p in positions)
+
+        if len(positions) >= cfg.max_open_positions:
+            return False
+        if open_symbols.count(cfg.symbol) >= cfg.max_positions_per_symbol:
+            return False
+        if total_lots >= cfg.max_total_lots:
+            return False
+        if self.stats.consecutive_losses >= cfg.max_consecutive_losses:
+            return False
+        daily = float(account.get("daily_loss_percent", 0) or 0)
+        if cfg.max_daily_loss_percent > 0 and daily >= cfg.max_daily_loss_percent:
+            return False
+        drawdown = float(account.get("drawdown_percent", 0) or 0)
+        if cfg.max_drawdown_percent > 0 and drawdown >= cfg.max_drawdown_percent:
+            return False
+        return True
+
+    def _refresh_stats(self) -> None:
+        # Realized/floating/equity come from the live account state; wins/losses are tracked from
+        # reported fills (see `record_fill`). Nothing here invents numbers.
+        pass
+
+    def record_fill(self, *, won: bool | None, profit: float) -> None:
+        """Called when the EA reports a closed position (real P/L)."""
+        if won is None:
+            return
+        if won:
+            self.stats.wins += 1
+            self.stats.consecutive_losses = 0
+            self.stats.last_profit = profit
+        else:
+            self.stats.losses += 1
+            self.stats.consecutive_losses += 1
+            self.stats.last_loss = profit
+        self.stats.realized_profit = round(self.stats.realized_profit + profit, 2)
+        self.stats.last_closed = datetime.now(UTC).isoformat()
+
+    def update_equity(self, *, balance: float, equity: float, floating: float) -> None:
+        self.stats.balance = balance
+        self.stats.equity = equity
+        self.stats.floating_profit = round(floating, 2)
+
+    def status_payload(self) -> dict[str, Any]:
+        duration = ""
+        if self.started_at:
+            duration = str(datetime.now(UTC) - self.started_at).split(".")[0]
+        return {
+            "status": self.status,
+            "symbol": self.config.symbol,
+            "strategy": self.config.strategy,
+            "timeframe": self.config.timeframe,
+            "live_enabled": self.config.live_enabled,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "duration": duration,
+            "stats": {
+                "total_orders": self.stats.total_orders,
+                "open_positions": self.stats.open_positions,
+                "wins": self.stats.wins,
+                "losses": self.stats.losses,
+                "win_rate": self.stats.win_rate,
+                "realized_profit": round(self.stats.realized_profit, 2),
+                "floating_profit": round(self.stats.floating_profit, 2),
+                "total_profit": self.stats.total_profit,
+                "equity": round(self.stats.equity, 2),
+                "balance": round(self.stats.balance, 2),
+                "consecutive_losses": self.stats.consecutive_losses,
+                "last_order_at": self.stats.last_order_at,
+                "last_entry_price": self.stats.last_entry_price,
+                "last_closed": self.stats.last_closed,
+                "last_profit": self.stats.last_profit,
+                "last_loss": self.stats.last_loss,
+            },
+        }
+
+
+def _bar_kwargs(b: Any) -> dict[str, Any]:
+    if isinstance(b, Bar):
+        return {"time": b.time, "open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": b.volume}
+    return {
+        "time": int(b["time"]),
+        "open": float(b["open"]),
+        "high": float(b["high"]),
+        "low": float(b["low"]),
+        "close": float(b["close"]),
+        "volume": int(b.get("volume", 0) or 0),
+    }

@@ -451,3 +451,81 @@ data class ApiError(val detail: String, val code: String? = null, val extra: Jso
 }
 
 private fun JsonElement.jsonArrayOrNull(): JsonArray? = this as? JsonArray
+
+@Serializable
+data class BotStatsOut(
+    val total_orders: Int = 0,
+    val open_positions: Int = 0,
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val win_rate: Double = 0.0,
+    val realized_profit: Double = 0.0,
+    val floating_profit: Double = 0.0,
+    val total_profit: Double = 0.0,
+    val equity: Double = 0.0,
+    val balance: Double = 0.0,
+    val consecutive_losses: Int = 0,
+    val last_order_at: String? = null,
+    val last_entry_price: Double? = null,
+    val last_closed: String? = null,
+    val last_profit: Double? = null,
+    val last_loss: Double? = null,
+)
+
+@Serializable
+data class BotPositionOut(
+    val ticket: Long,
+    val symbol: String,
+    val side: String,
+    val volume: Double,
+    val entry_price: Double = 0.0,
+    val current_price: Double = 0.0,
+    val floating_pnl: Double = 0.0,
+    val status: String = "open",
+    val sl: Double = 0.0,
+    val tp: Double = 0.0,
+)
+
+@Serializable
+data class BotAccountOut(
+    val equity: Double = 0.0,
+    val balance: Double = 0.0,
+    val currency: String = "USD",
+    val margin: Double = 0.0,
+    val free_margin: Double = 0.0,
+)
+
+@Serializable
+data class BotStatusOut(
+    val status: String = "stopped",
+    val symbol: String = "",
+    val strategy: String = "",
+    val timeframe: String = "",
+    val live_enabled: Boolean = false,
+    val started_at: String? = null,
+    val duration: String = "",
+    val stats: BotStatsOut = BotStatsOut(),
+    val positions: List<BotPositionOut> = emptyList(),
+    val account: BotAccountOut = BotAccountOut(),
+)
+
+@Serializable
+data class BotConfigIn(
+    val symbol: String = "XAUUSD",
+    val strategy: String = "chris1_scalper",
+    val timeframe: String = "M5",
+    val lot: Double = 0.01,
+    val risk_percent: Double = 1.0,
+    val max_open_positions: Int = 5,
+    val max_positions_per_symbol: Int = 3,
+    val max_total_lots: Double = 5.0,
+    val max_daily_loss_percent: Double = 5.0,
+    val max_drawdown_percent: Double = 15.0,
+    val max_consecutive_losses: Int = 4,
+    val take_profit_points: Double = 0.0,
+    val stop_loss_points: Double = 0.0,
+    val partial_close_points: Double = 0.0,
+    val partial_close_ratio: Double = 0.5,
+    val close_on_reverse: Boolean = true,
+    val live_enabled: Boolean = false,
+)

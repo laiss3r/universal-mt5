@@ -110,6 +110,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
         routes_accounts,
         routes_ai,
         routes_auth,
+        routes_bot,
         routes_ea,
         routes_market,
         routes_risk,
@@ -129,6 +130,7 @@ def create_app(settings: Settings | None = None, *, start_background: bool = Tru
         routes_ai.router,
         routes_ea.router,
         routes_ws.router,
+        routes_bot.router,
     ):
         app.include_router(r, prefix=prefix)
 

@@ -36,8 +36,21 @@ class FakePytraderClient:
 
     def Get_all_open_positions(self):
         return [
-            {"ticket": 11, "instrument": "EURUSD", "type": "buy", "volume": 0.1, "open_price": 1.1,
-             "current_price": 1.11, "profit": 10.0, "sl": 1.09, "tp": 1.12, "swap": 0.0, "magic": 7, "comment": "t", "time": 1}
+            {
+                "ticket": 11,
+                "instrument": "EURUSD",
+                "type": "buy",
+                "volume": 0.1,
+                "open_price": 1.1,
+                "current_price": 1.11,
+                "profit": 10.0,
+                "sl": 1.09,
+                "tp": 1.12,
+                "swap": 0.0,
+                "magic": 7,
+                "comment": "t",
+                "time": 1,
+            }
         ]
 
     def Get_all_closed_positions(self):
@@ -86,7 +99,9 @@ def test_symbol_tick(mt5):
 
 
 def test_open_order(mt5):
-    res = mt5.order_send({"action": TRADE_ACTION_DEAL, "type": ORDER_TYPE_BUY, "symbol": "EURUSD", "volume": 0.1, "sl": 1.09, "tp": 1.12})
+    res = mt5.order_send(
+        {"action": TRADE_ACTION_DEAL, "type": ORDER_TYPE_BUY, "symbol": "EURUSD", "volume": 0.1, "sl": 1.09, "tp": 1.12}
+    )
     assert res.retcode == TRADE_RETCODE_DONE
     assert mt5._client.opened and mt5._client.opened[0][0] == "EURUSD"
 

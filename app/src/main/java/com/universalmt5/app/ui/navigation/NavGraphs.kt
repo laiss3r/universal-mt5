@@ -49,6 +49,7 @@ import com.universalmt5.app.ui.accounts.AccountDetailScreen
 import com.universalmt5.app.ui.accounts.AccountFormScreen
 import com.universalmt5.app.ui.accounts.AccountsScreen
 import com.universalmt5.app.ui.ai.AiScreen
+import com.universalmt5.app.ui.bot.BotScreen
 import com.universalmt5.app.ui.chart.ChartScreen
 import com.universalmt5.app.ui.connect.BrokerLoginScreen
 import com.universalmt5.app.ui.connect.FindBrokerScreen
@@ -174,6 +175,7 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                     StrategyDetailScreen(container, nav, entry.arguments?.getString("strategyId").orEmpty())
                 }
                 composable(Routes.AI) { AiScreen(container, user, nav) }
+                composable(Routes.BOT) { BotScreen(container, nav) }
                 composable(Routes.SETTINGS) { SettingsScreen(container, user, nav) }
                 composable(Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
                 composable(Routes.BROKER_LOGIN, arguments = listOf(navArgument("brokerId") { type = NavType.StringType })) { entry ->

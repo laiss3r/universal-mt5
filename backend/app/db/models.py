@@ -327,6 +327,19 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
 
 
+class BotConfig(TimestampMixin, Base):
+    """Persistent autonomous-bot configuration (per account)."""
+
+    __tablename__ = "bot_configs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("broker_accounts.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
+    )
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    live_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
 class EaSession(Base):
     __tablename__ = "ea_sessions"
 

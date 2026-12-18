@@ -2,6 +2,8 @@ package com.universalmt5.app.data.remote.api
 
 import com.universalmt5.app.data.model.ApiError
 import com.universalmt5.app.data.model.AccountOut
+import com.universalmt5.app.data.model.BotConfigIn
+import com.universalmt5.app.data.model.BotStatusOut
 import com.universalmt5.app.data.model.AccountToken
 import com.universalmt5.app.data.model.PairRequest
 import com.universalmt5.app.data.model.PairResponse
@@ -209,4 +211,21 @@ class ApiException(
         fun network(cause: Throwable): ApiException =
             ApiException(-1, null, "Cannot reach the trading server. Check your connection and server URL.")
     }
+}
+
+interface BotApi {
+    @GET("bot/status")
+    suspend fun status(): BotStatusOut
+
+    @GET("bot/config")
+    suspend fun config(): BotConfigIn
+
+    @PUT("bot/config")
+    suspend fun updateConfig(@Body body: BotConfigIn): BotConfigIn
+
+    @POST("bot/start")
+    suspend fun start(): BotStatusOut
+
+    @POST("bot/{action}")
+    suspend fun control(@Path("action") action: String): BotStatusOut
 }

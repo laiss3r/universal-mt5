@@ -1,8 +1,8 @@
-"""initial schema local-first
+"""schema with bot_configs
 
-Revision ID: 5fde9c48187a
+Revision ID: 1fd3f4da66a2
 Revises: 
-Create Date: 2026-12-17 14:19:40.997245
+Create Date: 2026-12-18 19:59:44.188497
 
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = '5fde9c48187a'
+revision: str = '1fd3f4da66a2'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -75,6 +75,17 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_ai_analyses_account_id'), 'ai_analyses', ['account_id'], unique=False)
     op.create_index(op.f('ix_ai_analyses_created_at'), 'ai_analyses', ['created_at'], unique=False)
+    op.create_table('bot_configs',
+    sa.Column('id', sa.String(length=36), nullable=False),
+    sa.Column('account_id', sa.String(length=36), nullable=False),
+    sa.Column('config', sa.JSON(), nullable=False),
+    sa.Column('live_enabled', sa.Boolean(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(['account_id'], ['broker_accounts.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_bot_configs_account_id'), 'bot_configs', ['account_id'], unique=True)
     op.create_table('candles',
     sa.Column('id', sa.String(length=36), nullable=False),
     sa.Column('account_id', sa.String(length=36), nullable=False),
@@ -296,6 +307,8 @@ def downgrade() -> None:
     op.drop_index('ix_candles_symbol_time', table_name='candles')
     op.drop_index(op.f('ix_candles_account_id'), table_name='candles')
     op.drop_table('candles')
+    op.drop_index(op.f('ix_bot_configs_account_id'), table_name='bot_configs')
+    op.drop_table('bot_configs')
     op.drop_index(op.f('ix_ai_analyses_created_at'), table_name='ai_analyses')
     op.drop_index(op.f('ix_ai_analyses_account_id'), table_name='ai_analyses')
     op.drop_table('ai_analyses')

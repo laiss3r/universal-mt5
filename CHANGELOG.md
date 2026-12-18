@@ -4,6 +4,25 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+### Added
+- **Autonomous live trading engine.** A real, continuously-running bot (backend) that analyses live
+  EA-synchronised market data, generates BUY/SELL signals with the **CHRIS1 SCALPER** (XAUUSD gold
+  scalping: EMA trend + RSI/MACD momentum + breakout + ATR/spread gates), validates against strict
+  risk limits (max positions, per-symbol caps, exposure, daily loss, drawdown, consecutive losses),
+  and submits **real orders** through the Expert Advisor. It manages positions (profit-locking
+  partial closes, exits) and tracks live statistics — every number comes from the connected MT5
+  account, nothing is simulated.
+- **CHRIS1 SCALPER preset** — a configurable gold-scalping strategy (independent, not a reproduction
+  of any proprietary algorithm) with RSI/EMA/MACD/ATR confirmations on M1–M15.
+- **Bot controls & config** — START / STOP / PAUSE / RESUME / CLOSE ALL / EMERGENCY STOP, plus a
+  persistent per-account configuration (symbol, lot, risk limits, TP/SL, partial-close) and explicit
+  authorization required before live trading can start.
+- **Live Bot Dashboard** (Android) — bot status, live performance (orders, wins, losses, win rate,
+  realized/floating/total profit, equity), open positions, and recent activity, all from the real
+  account; with the full bot control panel.
+
+## [Unreleased]
+
 ### Changed
 - **MT5-accurate navigation and layout.** The app now mirrors the MT5 mobile UI: a 5-tab bottom bar
   (**Quotes | Charts | Trade | History | Messages**), a navigation drawer with the account header

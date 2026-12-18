@@ -67,7 +67,7 @@ fun UmtDrawer(
             MenuItem(Icons.Filled.Settings, "Settings") { onNavigate(Routes.SETTINGS); onClose() }
             MenuItem(Icons.Filled.Info, "Economic calendar") { onNote("The economic calendar is not part of this build."); onClose() }
             MenuItem(Icons.Filled.AccountBalanceWallet, "Traders Community") { onNote("Traders Community is not part of this build."); onClose() }
-            MenuItem(Icons.AutoMirrored.Filled.ShowChart, "MQL5 Algo Trading") { onNavigate(Routes.STRATEGIES); onClose() }
+            MenuItem(Icons.AutoMirrored.Filled.ShowChart, "Trading Bot") { onNavigate(Routes.BOT); onClose() }
             MenuItem(Icons.Filled.Info, "User guide") { onNavigate(Routes.SETTINGS); onClose() }
             MenuItem(Icons.Filled.Info, "About") { onNavigate(Routes.SETTINGS); onClose() }
             Spacer(Modifier.height(24.dp))

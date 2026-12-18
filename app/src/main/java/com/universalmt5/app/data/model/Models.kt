@@ -467,6 +467,8 @@ data class BotStatsOut(
     val consecutive_losses: Int = 0,
     val last_order_at: String? = null,
     val last_entry_price: Double? = null,
+    val last_side: String? = null,
+    val last_volume: Double? = null,
     val last_closed: String? = null,
     val last_profit: Double? = null,
     val last_loss: Double? = null,
@@ -493,6 +495,7 @@ data class BotAccountOut(
     val currency: String = "USD",
     val margin: Double = 0.0,
     val free_margin: Double = 0.0,
+    val margin_level: Double = 0.0,
 )
 
 @Serializable
@@ -504,6 +507,12 @@ data class BotStatusOut(
     val live_enabled: Boolean = false,
     val started_at: String? = null,
     val duration: String = "",
+    val daily_profit_target: Double = 0.0,
+    val daily_realized: Double = 0.0,
+    val progress_percent: Double = 0.0,
+    val time_left_seconds: Long? = null,
+    val lots_min: Double = 0.0,
+    val lots_max: Double = 0.0,
     val stats: BotStatsOut = BotStatsOut(),
     val positions: List<BotPositionOut> = emptyList(),
     val account: BotAccountOut = BotAccountOut(),
@@ -515,6 +524,8 @@ data class BotConfigIn(
     val strategy: String = "chris1_scalper",
     val timeframe: String = "M5",
     val lot: Double = 0.01,
+    val min_lot: Double = 0.01,
+    val max_lot: Double = 0.5,
     val risk_percent: Double = 1.0,
     val max_open_positions: Int = 5,
     val max_positions_per_symbol: Int = 3,
@@ -527,5 +538,8 @@ data class BotConfigIn(
     val partial_close_points: Double = 0.0,
     val partial_close_ratio: Double = 0.5,
     val close_on_reverse: Boolean = true,
+    val daily_profit_target: Double = 300.0,
+    val session_start: String? = null,
+    val session_end: String? = null,
     val live_enabled: Boolean = false,
 )

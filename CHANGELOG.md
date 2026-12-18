@@ -4,6 +4,21 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+### Added
+- **Live automation panel.** The Trading Bot screen now mirrors the dedicated bot-control panels
+  used for XAUUSD gold scalping: a daily profit-target progress bar, **ORDERS / OPEN NOW / TIME
+  LEFT / WINS / LOSSES / LOTS** tiles, a "last placed order" card (side, lots @ price, entry time,
+  live P/L), a one-tap **Start/Stop the bot** button, a **SIDE | LOTS | ENTRY | P/L | STATUS**
+  open-positions table, and the MT5 account summary (Balance, Equity, Margin, Free Margin, Margin
+  Level %) — every number comes from the connected MT5 account.
+- **Session window, lot range, daily target.** Optional UTC trading-session window with a live
+  "time left" countdown, configurable min/max lots (order volume is clamped to the range), and a
+  daily profit target driving the progress bar. Daily counters (orders, wins, losses, realized
+  P/L) roll over at UTC midnight.
+- **Connect MT5 account from the bot screen.** When no broker data is flowing, the panel offers a
+  direct "Connect MT5 account" action into the broker login (Deriv, Exness, XM, IC Markets,
+  Pepperstone, …).
+
 ## [1.3.0] - 2026-12-18
 
 ### Added

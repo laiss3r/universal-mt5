@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -55,6 +58,7 @@ import com.universalmt5.app.ui.components.Tone
 import com.universalmt5.app.ui.components.UmtCard
 import com.universalmt5.app.ui.components.color
 import com.universalmt5.app.ui.components.pnlTone
+import com.universalmt5.app.ui.navigation.Routes
 import com.universalmt5.app.ui.theme.UmtColors
 import kotlinx.coroutines.launch
 
@@ -113,53 +117,203 @@ fun BotScreen(container: AppContainer, nav: NavController) {
         while (true) { kotlinx.coroutines.delay(3000); runCatching { vm.load() } }
     }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
+    val currency = status?.account?.currency ?: "USD"
+    val connected = (status?.account?.balance ?: 0.0) != 0.0 ||
+        (status?.account?.equity ?: 0.0) != 0.0 ||
+        (status?.positions?.isNotEmpty() == true)
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+    ) {
+        // PANEL HEADER: bot running state + strategy line
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Trading Bot", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Autonomous live trading · CHRIS1 SCALPER", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            UmtCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(statusColor(status?.status))) {}
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                when (status?.status) {
+                                    "running" -> "Bot running"
+                                    "paused" -> "Bot paused"
+                                    else -> "Bot stopped"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "CHRIS1 · ${status?.symbol ?: "XAUUSD"} · ${status?.timeframe ?: "M5"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    StatusBadge(
+                        if (status?.status == "running") "Run" else "Idle",
+                        if (status?.status == "running") Tone.Positive else Tone.Neutral,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusBadge(
+                        if (connected) "MT5 connected" else "No MT5 data",
+                        if (connected) Tone.Positive else Tone.Neutral,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    StatusBadge(
+                        if (status?.live_enabled == true) "Live authorized" else "Not authorized",
+                        if (status?.live_enabled == true) Tone.Negative else Tone.Warning,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(status?.duration ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         if (message != null) item { ErrorBanner(message!!.text, tone = if (message!!.isError) Tone.Negative else Tone.Positive) }
 
-        // BOT STATUS
-        item {
-            UmtCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(statusColor(status?.status))) {}
-                    Spacer(Modifier.width(8.dp))
-                    Text(status?.status?.replaceFirstChar { it.uppercase() } ?: "Stopped", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.weight(1f))
-                    StatusBadge(if (status?.live_enabled == true) "Live" else "Not authorized", if (status?.live_enabled == true) Tone.Negative else Tone.Neutral)
+        // CONNECT CTA when no real MT5 account data is flowing yet
+        if (!connected) {
+            item {
+                UmtCard {
+                    Overline("CONNECT YOUR MT5 ACCOUNT")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Link a real broker account (Deriv, Exness, XM, IC Markets, Pepperstone, …) — the bot trades on that account through the Expert Advisor.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { nav.navigate(Routes.ACCOUNT_FORM) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text("Connect MT5 account") }
                 }
-                Spacer(Modifier.height(10.dp))
-                BotInfoRow("Connection", if (status?.account?.equity ?: 0.0 > 0.0) "Connected" else "No broker data")
-                BotInfoRow("Strategy", status?.strategy ?: "—")
-                BotInfoRow("Symbol", status?.symbol ?: "—")
-                BotInfoRow("Timeframe", status?.timeframe ?: "—")
-                BotInfoRow("Uptime", status?.duration ?: "—")
             }
         }
 
-        // CONTROLS
+        // PROFIT TARGET PROGRESS
         item {
             UmtCard {
-                Overline("BOT CONTROLS")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { vm.start() }, modifier = Modifier.weight(1f).height(48.dp),
-                        enabled = !(vm.busy.value) && status?.live_enabled == true,
-                        colors = ButtonDefaults.buttonColors(containerColor = UmtColors.Profit, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("START") }
-                    OutlinedButton(onClick = { vm.stop() }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(4.dp)); Text("STOP")
-                    }
+                val target = status?.daily_profit_target ?: 0.0
+                val made = status?.daily_realized ?: 0.0
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${Formatters.money(made, currency, signed = true)} made",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = pnlTone(made).color(),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "of ${Formatters.money(target, currency)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { if (target > 0) (made / target).toFloat().coerceIn(0f, 1f) else 0f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = UmtColors.Profit,
+                    trackColor = UmtColors.Profit.copy(alpha = 0.18f),
+                )
+            }
+        }
+
+        // STAT TILES: ORDERS / OPEN NOW / TIME LEFT · WINS / LOSSES / LOTS
+        item {
+            UmtCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile("ORDERS", "${status?.stats?.total_orders ?: 0}", Modifier.weight(1f))
+                    Tile("OPEN NOW", "${status?.stats?.open_positions ?: 0}", Modifier.weight(1f))
+                    Tile("TIME LEFT", formatTimeLeft(status?.time_left_seconds), Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile("WINS", "${status?.stats?.wins ?: 0}", Modifier.weight(1f), valueColor = UmtColors.Profit)
+                    Tile("LOSSES", "${status?.stats?.losses ?: 0}", Modifier.weight(1f), valueColor = UmtColors.Loss)
+                    Tile("LOTS", "${trim(status?.lots_min ?: 0.0)}–${trim(status?.lots_max ?: 0.0)}", Modifier.weight(1f))
+                }
+            }
+        }
+
+        // LAST PLACED ORDER
+        item {
+            UmtCard {
+                val s = status?.stats
+                Overline("Last placed: ${s?.total_orders ?: 0} order${if ((s?.total_orders ?: 0) == 1) "" else "s"}")
                 Spacer(Modifier.height(8.dp))
+                if (s?.last_side != null && s.last_volume != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(6.dp))
+                                .background(if (s.last_side == "buy") UmtColors.Profit.copy(alpha = 0.18f) else UmtColors.Loss.copy(alpha = 0.18f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                s.last_side.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (s.last_side == "buy") UmtColors.Profit else UmtColors.Loss,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${trim(s.last_volume)} lots @ ${s.last_entry_price?.let { Formatters.price(it) } ?: "market"}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                "Entry from ${s.last_order_at?.let { timeOfDay(it) } ?: "—"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val newest = status?.positions?.maxByOrNull { it.ticket }
+                        if (newest != null) {
+                            Text(
+                                Formatters.money(newest.floating_pnl, currency, signed = true),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = pnlTone(newest.floating_pnl).color(),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                } else {
+                    Text("No orders placed yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        // PRIMARY CONTROL: one-tap start/stop
+        item {
+            val running = status?.status == "running" || status?.status == "paused"
+            Button(
+                onClick = { if (running) vm.stop() else vm.start() },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                enabled = !vm.busy.value && (running || status?.live_enabled == true),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (running) UmtColors.Loss else UmtColors.Profit,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(if (running) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (running) "Stop the bot" else "Start the bot", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+
+        // SECONDARY CONTROLS
+        item {
+            UmtCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.pause() }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) { Text("Pause") }
                     OutlinedButton(onClick = { vm.resume() }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) { Text("Resume") }
@@ -167,81 +321,67 @@ fun BotScreen(container: AppContainer, nav: NavController) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.closeAll() }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) { Text("Close all") }
-                    Button(
-                        onClick = { vm.emergencyStop() }, modifier = Modifier.weight(1f).height(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = UmtColors.Loss, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Text("EMERGENCY STOP") }
+                    OutlinedButton(onClick = { vm.emergencyStop() }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) { Text("EMERGENCY STOP") }
                 }
                 if (status?.live_enabled != true) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Live trading is not authorized for this account. Enable it below to let the bot place real orders.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UmtColors.Warning,
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Text("Enable live trading in the bot config to start.", style = MaterialTheme.typography.bodySmall, color = UmtColors.Warning)
+                    OutlinedButton(onClick = { vm.setLive(true) }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
+                        Text("Enable live trading")
+                    }
                 }
             }
         }
 
-        // LIVE PERFORMANCE
-        item {
-            UmtCard {
-                Overline("LIVE PERFORMANCE")
-                Spacer(Modifier.height(10.dp))
-                val s = status?.stats
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Stat("Total orders", s?.total_orders?.toString() ?: "0", Modifier.weight(1f))
-                    Stat("Open", s?.open_positions?.toString() ?: "0", Modifier.weight(1f))
-                    Stat("Wins", s?.wins?.toString() ?: "0", Modifier.weight(1f))
-                    Stat("Losses", s?.losses?.toString() ?: "0", Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Stat("Win rate", "${s?.win_rate ?: 0.0}%", Modifier.weight(1f))
-                    Stat("Equity", Formatters.money(status?.account?.equity ?: 0.0, status?.account?.currency ?: "USD"), Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                PerformanceRow("Realized profit", s?.realized_profit ?: 0.0, status?.account?.currency ?: "USD")
-                PerformanceRow("Floating profit", s?.floating_profit ?: 0.0, status?.account?.currency ?: "USD")
-                PerformanceRow("Total profit", s?.total_profit ?: 0.0, status?.account?.currency ?: "USD")
-            }
-        }
-
-        // OPEN POSITIONS
+        // OPEN POSITIONS TABLE
         item {
             UmtCard {
                 Overline("OPEN POSITIONS")
                 Spacer(Modifier.height(8.dp))
-                val positions = status?.positions ?: emptyList()
-                if (positions.isEmpty()) {
+                Row(Modifier.fillMaxWidth()) {
+                    TableCell("SIDE", Modifier.weight(0.9f))
+                    TableCell("LOTS", Modifier.weight(0.8f))
+                    TableCell("ENTRY", Modifier.weight(1.2f), TextAlign.End)
+                    TableCell("P/L", Modifier.weight(1.1f), TextAlign.End)
+                    TableCell("STATUS", Modifier.weight(0.9f), TextAlign.End)
+                }
+                Spacer(Modifier.height(6.dp))
+                if (status?.positions.isNullOrEmpty()) {
                     Text("No open positions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         items(status?.positions ?: emptyList()) { p ->
-            UmtCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.side.uppercase(), style = MaterialTheme.typography.titleSmall, color = if (p.side == "buy") UmtColors.Profit else UmtColors.Loss)
-                            Spacer(Modifier.width(8.dp))
-                            Text(p.symbol, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                        Text("${p.volume} lots · entry ${Formatters.price(p.entry_price)} · now ${Formatters.price(p.current_price)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    PnlText2(p.floating_pnl, status?.account?.currency ?: "USD")
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                TableCell(p.side.uppercase(), Modifier.weight(0.9f), color = if (p.side == "buy") UmtColors.Profit else UmtColors.Loss)
+                TableCell(trim(p.volume), Modifier.weight(0.8f))
+                TableCell(Formatters.price(p.entry_price), Modifier.weight(1.2f), TextAlign.End)
+                TableCell(
+                    Formatters.money(p.floating_pnl, currency, signed = true),
+                    Modifier.weight(1.1f),
+                    TextAlign.End,
+                    color = pnlTone(p.floating_pnl).color(),
+                )
+                TableCell("Open", Modifier.weight(0.9f), TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        // RECENT ACTIVITY
+        // ACCOUNT SUMMARY (real MT5 account state)
         item {
             UmtCard {
-                Overline("RECENT ACTIVITY")
+                Overline("ACCOUNT")
                 Spacer(Modifier.height(8.dp))
-                val s = status?.stats
-                BotInfoRow("Last order", s?.last_order_at?.let { TimeAgo(it) } ?: "—")
-                BotInfoRow("Last entry price", s?.last_entry_price?.let { Formatters.price(it) } ?: "—")
-                BotInfoRow("Last closed", s?.last_closed?.let { TimeAgo(it) } ?: "—")
-                BotInfoRow("Last profit", s?.last_profit?.let { Formatters.money(it, status?.account?.currency ?: "USD") } ?: "—")
-                BotInfoRow("Last loss", s?.last_loss?.let { Formatters.money(it, status?.account?.currency ?: "USD") } ?: "—")
+                val a = status?.account
+                AccountRow("Balance", Formatters.money(a?.balance ?: 0.0, currency))
+                AccountRow("Equity", Formatters.money(a?.equity ?: 0.0, currency))
+                AccountRow("Margin", Formatters.money(a?.margin ?: 0.0, currency))
+                AccountRow("Free Margin", Formatters.money(a?.free_margin ?: 0.0, currency))
+                AccountRow("Margin Level (%)", trim(a?.margin_level ?: 0.0))
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -249,48 +389,50 @@ fun BotScreen(container: AppContainer, nav: NavController) {
 }
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Overline(label)
+private fun Tile(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun BotInfoRow(label: String, value: String) {
+private fun TableCell(
+    text: String,
+    modifier: Modifier = Modifier,
+    align: TextAlign = TextAlign.Start,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Text(text, modifier = modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = color, textAlign = align)
+}
+
+@Composable
+private fun AccountRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
-@Composable
-private fun PerformanceRow(label: String, value: Double, currency: String) {
-    val tone = pnlTone(value)
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(Formatters.money(value, currency, signed = true), style = MaterialTheme.typography.bodyMedium, color = tone.color())
+private fun trim(v: Double): String = if (v == v.toLong().toDouble()) "${v.toLong()}" else v.toString()
+
+private fun formatTimeLeft(seconds: Long?): String {
+    if (seconds == null) return "All day"
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    val s = seconds % 60
+    return when {
+        h > 0 -> "${h}h ${m}m"
+        m > 0 -> "${m}m ${s}s"
+        else -> "${s}s"
     }
 }
 
-@Composable
-private fun PnlText2(value: Double, currency: String) {
-    Text(Formatters.money(value, currency, signed = true), style = MaterialTheme.typography.titleMedium, color = pnlTone(value).color(), fontWeight = FontWeight.SemiBold)
-}
-
-private fun TimeAgo(iso: String): String {
-    return try {
-        val t = java.time.Instant.parse(iso)
-        val d = java.time.Duration.between(t, java.time.Instant.now())
-        when {
-            d.seconds < 60 -> "${d.seconds}s ago"
-            d.toMinutes() < 60 -> "${d.toMinutes()}m ago"
-            else -> "${d.toHours()}h ago"
-        }
-    } catch (e: Exception) {
-        iso.take(16)
-    }
+private fun timeOfDay(iso: String): String = try {
+    java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString()
+} catch (e: Exception) {
+    iso.take(16)
 }
 
 private fun statusColor(status: String?): Color = when (status) {

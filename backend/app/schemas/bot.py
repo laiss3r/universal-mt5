@@ -12,6 +12,8 @@ class BotConfigIn(BaseModel):
     strategy: str = "chris1_scalper"
     timeframe: str = "M5"
     lot: float = Field(default=0.01, gt=0)
+    min_lot: float = Field(default=0.01, gt=0)
+    max_lot: float = Field(default=0.5, gt=0)
     risk_percent: float = Field(default=1.0, gt=0, le=100)
     max_open_positions: int = Field(default=5, ge=1, le=100)
     max_positions_per_symbol: int = Field(default=3, ge=1, le=100)
@@ -24,6 +26,9 @@ class BotConfigIn(BaseModel):
     partial_close_points: float = Field(default=0.0, ge=0)
     partial_close_ratio: float = Field(default=0.5, gt=0, le=1)
     close_on_reverse: bool = True
+    daily_profit_target: float = Field(default=300.0, ge=0)
+    session_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    session_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     live_enabled: bool = False
 
 

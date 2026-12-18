@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 
 from app.services.bot.chris1_scalper import Bar, Chris1Config, Chris1Scalper
-from app.services.bot.engine import BotConfig, TradingBot
+from app.services.bot.engine import BotConfig, TradingBot, session_time_left_seconds
 
 
 class FakeContext:
@@ -210,3 +211,47 @@ def test_status_payload_shape():
     p = bot.status_payload()
     assert set(p) >= {"status", "symbol", "strategy", "stats"}
     assert set(p["stats"]) >= {"total_orders", "wins", "losses", "win_rate", "realized_profit", "equity"}
+
+
+# ---------------------------------------------------------------- dashboard panel fields
+def test_volume_clamped_to_lot_range():
+    ctx = FakeContext(bars=_bars(80, True))
+    bot = _bot(ctx, lot=9.0, min_lot=0.01, max_lot=0.5)
+    asyncio.run(bot.step())
+    assert ctx.orders, "expected an order on an aligned uptrend"
+    assert ctx.orders[0][2] == 0.5
+
+
+def test_daily_rollover_resets_counters():
+    bot = _bot()
+    bot.stats.day = "2000-01-01"
+    bot.stats.total_orders = 7
+    bot.stats.wins = 5
+    bot.stats.losses = 2
+    bot.stats.realized_profit = 123.0
+    bot._rollover_day()
+    assert bot.stats.total_orders == 0 and bot.stats.wins == 0 and bot.stats.losses == 0
+    assert bot.stats.realized_profit == 0.0
+    assert bot.stats.day == datetime.now(UTC).date().isoformat()
+
+
+def test_status_payload_panel_fields():
+    bot = _bot(daily_profit_target=300.0, min_lot=0.01, max_lot=0.5)
+    bot.stats.realized_profit = 150.0
+    bot.stats.last_side = "buy"
+    bot.stats.last_volume = 0.02
+    p = bot.status_payload()
+    assert p["daily_profit_target"] == 300.0
+    assert p["daily_realized"] == 150.0
+    assert p["progress_percent"] == 50.0
+    assert p["lots_min"] == 0.01 and p["lots_max"] == 0.5
+    assert p["stats"]["last_side"] == "buy" and p["stats"]["last_volume"] == 0.02
+
+
+def test_session_time_left():
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    assert session_time_left_seconds(BotConfig(session_start="09:00", session_end="13:00"), now=now) == 3600
+    assert session_time_left_seconds(BotConfig(session_start="13:00", session_end="18:00"), now=now) is None
+    assert session_time_left_seconds(BotConfig(), now=now) is None
+    overnight = BotConfig(session_start="22:00", session_end="06:00")
+    assert session_time_left_seconds(overnight, now=datetime(2026, 1, 1, 23, 0, tzinfo=UTC)) == 7 * 3600

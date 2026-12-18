@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from app.services.bot.chris1_scalper import Bar, Chris1Config, Chris1Scalper
@@ -30,6 +30,8 @@ class BotConfig:
     strategy: str = "chris1_scalper"
     timeframe: str = "M5"
     lot: float = 0.01
+    min_lot: float = 0.01  # volume is clamped to [min_lot, max_lot]
+    max_lot: float = 0.5
     risk_percent: float = 1.0
     max_open_positions: int = 5
     max_positions_per_symbol: int = 3
@@ -42,6 +44,9 @@ class BotConfig:
     partial_close_points: float = 0.0  # lock profit by partially closing at this gain
     partial_close_ratio: float = 0.5
     close_on_reverse: bool = True
+    daily_profit_target: float = 300.0  # monitoring goal shown on the dashboard (0 = no target)
+    session_start: str | None = None  # optional trading session window "HH:MM" (UTC)
+    session_end: str | None = None
     live_enabled: bool = False  # must be explicitly authorized to trade live
 
 
@@ -58,6 +63,9 @@ class BotStats:
     consecutive_losses: int = 0
     last_order_at: str | None = None
     last_entry_price: float | None = None
+    last_side: str | None = None
+    last_volume: float | None = None
+    day: str = ""  # UTC date the daily counters (orders/wins/losses/realized) cover
     last_closed: str | None = None
     last_profit: float | None = None
     last_loss: float | None = None
@@ -91,7 +99,7 @@ class TradingBot:
         self.ctx = ctx
         self.config = config
         self.poll_seconds = poll_seconds
-        self.stats = BotStats()
+        self.stats = BotStats(day=datetime.now(UTC).date().isoformat())
         self.status = "stopped"  # stopped | running | paused
         self.started_at: datetime | None = None
         self.last_bar: int | None = None
@@ -154,6 +162,7 @@ class TradingBot:
 
     async def step(self) -> None:
         """One autonomous cycle: analyse → validate → execute → manage → update stats."""
+        self._rollover_day()
         self._refresh_stats()
         await self._manage_positions()
 
@@ -173,13 +182,15 @@ class TradingBot:
             log.info("entry blocked by risk limits (symbol=%s)", self.config.symbol)
             return
 
-        volume = self.config.lot
+        volume = round(min(max(self.config.lot, self.config.min_lot), self.config.max_lot), 2)
         sl = signal.sl if self.config.stop_loss_points <= 0 else None
         tp = signal.tp if self.config.take_profit_points <= 0 else None
         ok = await self.ctx.place_order(self.config.symbol, signal.side, volume, sl, tp)
         if ok:
             self.stats.total_orders += 1
             self.stats.last_order_at = datetime.now(UTC).isoformat()
+            self.stats.last_side = signal.side
+            self.stats.last_volume = volume
             self.stats.last_entry_price = None  # filled by the EA report
             log.info(
                 "EXECUTE %s %s vol=%s sl=%s tp=%s (%s)",
@@ -233,6 +244,17 @@ class TradingBot:
         # reported fills (see `record_fill`). Nothing here invents numbers.
         pass
 
+    def _rollover_day(self) -> None:
+        """Reset the daily counters at UTC midnight so the dashboard shows today's trading."""
+        today = datetime.now(UTC).date().isoformat()
+        if self.stats.day == today:
+            return
+        self.stats.day = today
+        self.stats.total_orders = 0
+        self.stats.wins = 0
+        self.stats.losses = 0
+        self.stats.realized_profit = 0.0
+
     def record_fill(self, *, won: bool | None, profit: float) -> None:
         """Called when the EA reports a closed position (real P/L)."""
         if won is None:
@@ -254,17 +276,26 @@ class TradingBot:
         self.stats.floating_profit = round(floating, 2)
 
     def status_payload(self) -> dict[str, Any]:
+        self._rollover_day()
         duration = ""
         if self.started_at:
             duration = str(datetime.now(UTC) - self.started_at).split(".")[0]
+        cfg = self.config
+        target = cfg.daily_profit_target
         return {
             "status": self.status,
-            "symbol": self.config.symbol,
-            "strategy": self.config.strategy,
-            "timeframe": self.config.timeframe,
-            "live_enabled": self.config.live_enabled,
+            "symbol": cfg.symbol,
+            "strategy": cfg.strategy,
+            "timeframe": cfg.timeframe,
+            "live_enabled": cfg.live_enabled,
             "started_at": self.started_at.isoformat() if self.started_at else None,
             "duration": duration,
+            "daily_profit_target": target,
+            "daily_realized": round(self.stats.realized_profit, 2),
+            "progress_percent": round(self.stats.realized_profit / target * 100.0, 1) if target > 0 else 0.0,
+            "time_left_seconds": session_time_left_seconds(cfg),
+            "lots_min": cfg.min_lot,
+            "lots_max": cfg.max_lot,
             "stats": {
                 "total_orders": self.stats.total_orders,
                 "open_positions": self.stats.open_positions,
@@ -279,11 +310,35 @@ class TradingBot:
                 "consecutive_losses": self.stats.consecutive_losses,
                 "last_order_at": self.stats.last_order_at,
                 "last_entry_price": self.stats.last_entry_price,
+                "last_side": self.stats.last_side,
+                "last_volume": self.stats.last_volume,
                 "last_closed": self.stats.last_closed,
                 "last_profit": self.stats.last_profit,
                 "last_loss": self.stats.last_loss,
             },
         }
+
+
+def session_time_left_seconds(cfg: BotConfig, now: datetime | None = None) -> int | None:
+    """Seconds remaining in today's UTC trading session window; None when outside or unconfigured."""
+    if not cfg.session_start or not cfg.session_end:
+        return None
+    now = now or datetime.now(UTC)
+    try:
+        sh, sm = (int(x) for x in cfg.session_start.split(":"))
+        eh, em = (int(x) for x in cfg.session_end.split(":"))
+    except (ValueError, AttributeError):
+        return None
+    start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+    end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+    if end <= start:  # window crosses midnight
+        if now < start and now < end:
+            start -= timedelta(days=1)
+        else:
+            end += timedelta(days=1)
+    if now < start or now >= end:
+        return None
+    return int((end - now).total_seconds())
 
 
 def _bar_kwargs(b: Any) -> dict[str, Any]:

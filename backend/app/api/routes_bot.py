@@ -17,7 +17,7 @@ from app.schemas.bot import BotConfigIn, BotStatus
 from app.services import audit
 from app.services.bot.context import build_context
 from app.services.bot.engine import BotConfig as EngineConfig
-from app.services.bot.engine import TradingBot
+from app.services.bot.engine import TradingBot, session_time_left_seconds
 
 router = APIRouter(prefix="/bot", tags=["bot"])
 
@@ -29,6 +29,12 @@ _EMPTY_STATUS: dict[str, Any] = {
     "live_enabled": False,
     "started_at": None,
     "duration": "",
+    "daily_profit_target": 0.0,
+    "daily_realized": 0.0,
+    "progress_percent": 0.0,
+    "time_left_seconds": None,
+    "lots_min": 0.0,
+    "lots_max": 0.0,
     "stats": {},
 }
 
@@ -174,6 +180,10 @@ async def status(
             "strategy": cfg.strategy,
             "timeframe": cfg.timeframe,
             "live_enabled": live,
+            "daily_profit_target": cfg.daily_profit_target,
+            "time_left_seconds": session_time_left_seconds(cfg),
+            "lots_min": cfg.min_lot,
+            "lots_max": cfg.max_lot,
         }
     )
     # Real open positions and account state (synchronised from the EA).
@@ -200,5 +210,6 @@ async def status(
         "currency": acct.currency,
         "margin": acct.margin,
         "free_margin": acct.free_margin,
+        "margin_level": round(acct.equity / acct.margin * 100.0, 2) if acct.margin else 0.0,
     }
     return base

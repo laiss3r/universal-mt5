@@ -2,6 +2,16 @@
 
 All notable changes to Universal MT5 are documented here. Versions follow semantic versioning.
 
+## [Unreleased]
+
+### Changed
+- **MT5-accurate navigation and layout.** The app now mirrors the MT5 mobile UI: a 5-tab bottom bar
+  (**Quotes | Charts | Trade | History | Messages**), a navigation drawer with the account header
+  (name, login/server, Demo ribbon) and the familiar MT5 menu (Trade, News, Mailbox, Journal,
+  Settings, Economic calendar, MQL5 Algo Trading, …). The **Trade** tab shows the Balance / Equity /
+  Free-margin summary over open positions; the **Charts** tab leads with the one-tap **SELL / BUY**
+  panel and volume stepper over the candlestick chart. Messages is a light inbox view.
+
 ## [1.2.0] - 2026-12-17
 
 ### Added

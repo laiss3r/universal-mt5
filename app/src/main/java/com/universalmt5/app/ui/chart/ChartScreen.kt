@@ -1,12 +1,14 @@
 package com.universalmt5.app.ui.chart
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -153,6 +155,7 @@ fun ChartScreen(container: AppContainer, nav: NavController, symbol: String) {
     val message by vm.message.collectAsState()
 
     var lots by remember { mutableStateOf("0.01") }
+    var volume by remember { mutableStateOf("0.20") }
     var slPoints by remember { mutableStateOf("") }
     var tpPoints by remember { mutableStateOf("") }
 
@@ -176,6 +179,18 @@ fun ChartScreen(container: AppContainer, nav: NavController, symbol: String) {
                 if (connected) Tone.Positive else Tone.Neutral,
             )
         }
+
+        // MT5's signature one-tap SELL / BUY panel with a volume stepper.
+        Spacer(Modifier.height(8.dp))
+        SellBuyPanel(
+            sellLabel = "SELL " + Formatters.price(bid, digits),
+            buyLabel = "BUY " + Formatters.price(ask, digits),
+            volume = volume,
+            onVolume = { volume = it },
+            enabled = !vm.orderBusy.value && connected,
+            onSell = { vm.quickOrder(symbol, "sell", volume.toDoubleOrNull() ?: 0.20, null, null) },
+            onBuy = { vm.quickOrder(symbol, "buy", volume.toDoubleOrNull() ?: 0.20, null, null) },
+        )
 
         if (message != null) {
             Spacer(Modifier.height(8.dp))
@@ -283,4 +298,53 @@ private fun TradeButton(
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
+}
+
+@Composable
+private fun SellBuyPanel(
+    sellLabel: String,
+    buyLabel: String,
+    volume: String,
+    onVolume: (String) -> Unit,
+    enabled: Boolean,
+    onSell: () -> Unit,
+    onBuy: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        // SELL
+        androidx.compose.material3.Button(
+            onClick = onSell,
+            enabled = enabled,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = UmtColors.Loss, contentColor = Color.White),
+        ) {
+            Text(sellLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+        // Volume stepper
+        Row(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(UmtColors.SurfaceHighest),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            IconButton(onClick = { onVolume(step(volume, -1)) }) { Text("▾", color = UmtColors.TextSecondary) }
+            Text(volume, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = { onVolume(step(volume, +1)) }) { Text("▴", color = UmtColors.TextSecondary) }
+        }
+        // BUY
+        androidx.compose.material3.Button(
+            onClick = onBuy,
+            enabled = enabled,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = UmtColors.Profit, contentColor = Color.White),
+        ) {
+            Text(buyLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private fun step(volume: String, dir: Int): String {
+    val v = volume.toDoubleOrNull() ?: 0.20
+    return String.format(java.util.Locale.US, "%.2f", (v + dir * 0.01).coerceAtLeast(0.01))
 }

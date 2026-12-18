@@ -6,6 +6,11 @@
     <string name="nav_trading">Trading</string>
     <string name="nav_strategies">Strategies</string>
     <string name="nav_ai">AI</string>
+    <string name="nav_quotes">Quotes</string>
+    <string name="nav_charts">Charts</string>
+    <string name="nav_trade">Trade</string>
+    <string name="nav_history">History</string>
+    <string name="nav_messages">Messages</string>
     <string name="nav_settings">Settings</string>
     <string name="emergency_stop">Emergency stop</string>
     <string name="ai_disclaimer">AI output is informational only and is not investment advice. It never places, modifies or closes trades.</string>

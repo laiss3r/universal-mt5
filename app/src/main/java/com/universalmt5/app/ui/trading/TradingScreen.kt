@@ -72,6 +72,8 @@ import com.universalmt5.app.ui.theme.UmtColors
 
 class TradingViewModel(private val container: AppContainer) : BaseViewModel() {
     val demo = container.demoMode
+    val equity = container.demo.equity
+    val balance = container.demo.accountBalance
     val positions = mutableStateOf<List<PositionOut>>(emptyList())
     val accounts = mutableStateOf<List<AccountOut>>(emptyList())
     val profile = mutableStateOf<RiskProfileOut?>(null)
@@ -177,7 +179,9 @@ fun TradingScreen(container: AppContainer, user: UserOut, nav: NavController) {
     val profile by vm.profile
     val symbols by vm.symbols
     val message by vm.message.collectAsState()
-    var tab by remember { mutableIntStateOf(0) }
+    val balance by vm.balance.collectAsState()
+    val equity by vm.equity.collectAsState()
+    var tab by remember { mutableIntStateOf(1) }
     var confirmClose by remember { mutableStateOf<PositionOut?>(null) }
 
     LaunchedEffect(user.id) { vm.load() }
@@ -193,6 +197,7 @@ fun TradingScreen(container: AppContainer, user: UserOut, nav: NavController) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        BalanceHeader(balance = balance, equity = equity, currency = "USD")
         TabRow(
             selectedTabIndex = tab,
             containerColor = UmtColors.Background,
@@ -338,3 +343,23 @@ private fun HistoryPreview(nav: NavController) {
 }
 
 private fun Modifier.tabIndicatorOffset(tab: androidx.compose.material3.TabPosition): Modifier = this
+
+@Composable
+private fun BalanceHeader(balance: Double, equity: Double, currency: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Balance:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(Formatters.money(balance, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Equity:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(Formatters.money(equity, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Free margin:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(Formatters.money(equity, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}

@@ -4,6 +4,8 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-18
+
 ### Added
 - **Connect to MT5 screen.** A dedicated, unmissable place to connect the app to a real MT5 account:
   a banner on the Quotes home screen, a drawer item, and entries from the bot and settings screens.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -255,3 +256,29 @@ def test_session_time_left():
     assert session_time_left_seconds(BotConfig(), now=now) is None
     overnight = BotConfig(session_start="22:00", session_end="06:00")
     assert session_time_left_seconds(overnight, now=datetime(2026, 1, 1, 23, 0, tzinfo=UTC)) == 7 * 3600
+
+
+# ---------------------------------------------------------------- scalp hold-time behaviour
+def test_hold_time_exit_and_open_count():
+    ctx = FakeContext(
+        bars=_bars(80, True),
+        positions=[{"ticket": 7, "symbol": "XAUUSD", "volume": 0.5, "profit_points": 10.0}],
+    )
+    bot = _bot(ctx, max_hold_seconds=0.05, partial_close_points=0.0)
+    asyncio.run(bot.step())
+    assert bot.stats.open_positions == 1  # OPEN NOW reflects the real account
+    assert not ctx.closes  # still inside the hold window
+    p = bot.status_payload()
+    assert p["stats"]["open_positions"] == 1
+    assert p["time_left_seconds"] is not None and p["time_left_seconds"] <= 1  # hold countdown
+    time.sleep(0.06)
+    asyncio.run(bot.step())
+    assert (7, None) in ctx.closes  # auto-closed when the scalp hold window expired
+
+
+def test_hold_countdown_preferred_over_session():
+    ctx = FakeContext(positions=[{"ticket": 3, "symbol": "XAUUSD", "volume": 0.1}])
+    bot = _bot(ctx, max_hold_seconds=120.0, session_start="00:00", session_end="00:01")
+    asyncio.run(bot.step())
+    left = bot.status_payload()["time_left_seconds"]
+    assert left is not None and left <= 120  # the hold countdown, not the session window

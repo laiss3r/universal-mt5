@@ -28,7 +28,7 @@ log = logging.getLogger("umt5.bot")
 class BotConfig:
     symbol: str = "XAUUSD"
     strategy: str = "chris1_scalper"
-    timeframe: str = "M5"
+    timeframe: str = "M1"
     lot: float = 0.01
     min_lot: float = 0.01  # volume is clamped to [min_lot, max_lot]
     max_lot: float = 0.5
@@ -41,6 +41,7 @@ class BotConfig:
     max_consecutive_losses: int = 4
     take_profit_points: float = 0.0  # 0 = strategy/EA default
     stop_loss_points: float = 0.0
+    max_hold_seconds: float = 300.0  # scalp exit: close positions older than this (0 = disabled)
     partial_close_points: float = 0.0  # lock profit by partially closing at this gain
     partial_close_ratio: float = 0.5
     close_on_reverse: bool = True
@@ -103,6 +104,8 @@ class TradingBot:
         self.status = "stopped"  # stopped | running | paused
         self.started_at: datetime | None = None
         self.last_bar: int | None = None
+        self._seen: dict[int, float] = {}  # ticket -> first-seen epoch (hold-time tracking)
+        self._hold_remaining: float | None = None  # seconds until the oldest position auto-closes
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
 
@@ -204,13 +207,33 @@ class TradingBot:
 
     # ---------------------------------------------------------------- position management
     async def _manage_positions(self) -> None:
-        """Automatic profit management: partial closes (profit lock) and exit on reverse signal."""
+        """Automatic profit/loss management: partial closes, scalp hold-time exits, open tracking."""
         cfg = self.config
         positions = await self.ctx.positions()
+        now = datetime.now(UTC).timestamp()
+        open_tickets = {int(p.get("ticket", 0)) for p in positions}
+        # Track when each position was first seen (for the scalp hold-time exit) and drop closed ones.
+        for ticket in open_tickets:
+            self._seen.setdefault(ticket, now)
+        for ticket in list(self._seen):
+            if ticket not in open_tickets:
+                self._seen.pop(ticket, None)
+
+        self.stats.open_positions = len(positions)
+        self._hold_remaining = None
+        if cfg.max_hold_seconds > 0 and self._seen:
+            oldest = min(self._seen.values())
+            self._hold_remaining = max(0.0, cfg.max_hold_seconds - (now - oldest))
+
         for p in positions:
             ticket = int(p.get("ticket", 0))
             profit_pts = float(p.get("profit_points", p.get("profit", 0)) or 0)
             volume = float(p.get("volume", 0) or 0)
+            # Scalp exit: close positions that have been held longer than the configured time.
+            if cfg.max_hold_seconds > 0 and now - self._seen.get(ticket, now) >= cfg.max_hold_seconds:
+                await self.ctx.close_position(ticket)
+                self._seen.pop(ticket, None)
+                continue
             # Profit lock: partially close when a gain threshold is reached.
             if cfg.partial_close_points > 0 and profit_pts >= cfg.partial_close_points and volume > 0:
                 await self.ctx.close_position(ticket, round(volume * cfg.partial_close_ratio, 2))
@@ -293,7 +316,9 @@ class TradingBot:
             "daily_profit_target": target,
             "daily_realized": round(self.stats.realized_profit, 2),
             "progress_percent": round(self.stats.realized_profit / target * 100.0, 1) if target > 0 else 0.0,
-            "time_left_seconds": session_time_left_seconds(cfg),
+            "time_left_seconds": (
+                round(self._hold_remaining) if self._hold_remaining is not None else session_time_left_seconds(cfg)
+            ),
             "lots_min": cfg.min_lot,
             "lots_max": cfg.max_lot,
             "stats": {

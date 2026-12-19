@@ -150,7 +150,7 @@ fun FindBrokerScreen(container: AppContainer, nav: NavController) {
         // Can't find your broker -> manual entry
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(UmtColors.SurfaceHighest)
-                .clickable { nav.navigate(Routes.accountForm()) }.padding(vertical = 16.dp),
+                .clickable { nav.navigate(Routes.brokerLogin("manual")) }.padding(vertical = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text("CAN'T FIND YOUR BROKER?", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)

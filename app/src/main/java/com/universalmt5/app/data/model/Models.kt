@@ -522,7 +522,7 @@ data class BotStatusOut(
 data class BotConfigIn(
     val symbol: String = "XAUUSD",
     val strategy: String = "chris1_scalper",
-    val timeframe: String = "M5",
+    val timeframe: String = "M1",
     val lot: Double = 0.01,
     val min_lot: Double = 0.01,
     val max_lot: Double = 0.5,
@@ -535,6 +535,7 @@ data class BotConfigIn(
     val max_consecutive_losses: Int = 4,
     val take_profit_points: Double = 0.0,
     val stop_loss_points: Double = 0.0,
+    val max_hold_seconds: Double = 300.0,
     val partial_close_points: Double = 0.0,
     val partial_close_ratio: Double = 0.5,
     val close_on_reverse: Boolean = true,

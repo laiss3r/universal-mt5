@@ -120,7 +120,7 @@ fun BrokerLoginScreen(container: AppContainer, nav: NavController, brokerId: Str
     LaunchedEffect(done) { if (done) nav.popBackStack(0, false) }
 
     if (broker == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Broker not found") }
+        ManualBrokerLogin(vm, nav)
         return
     }
 
@@ -236,6 +236,113 @@ fun BrokerLoginScreen(container: AppContainer, nav: NavController, brokerId: Str
             confirmButton = { TextButton(onClick = { openDialog = null }) { Text("Got it") } },
             containerColor = UmtColors.SurfaceHigh,
         )
+    }
+}
+
+/**
+ * "Can't find your broker?" — a manual MT5 login. Type the server, login and password exactly as
+ * they appear in the MT5 terminal; no broker-registry entry is required.
+ */
+@Composable
+private fun ManualBrokerLogin(vm: BrokerLoginViewModel, nav: NavController) {
+    var name by remember { mutableStateOf("") }
+    var login by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var accountType by remember { mutableStateOf("Trade account") }
+    var accountTypeMenu by remember { mutableStateOf(false) }
+    var savePassword by remember { mutableStateOf(true) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            Text("Broker login", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Enter your MT5 account details exactly as they appear in the terminal — server, login and password.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        DropdownField(label = "Type", value = accountType, expanded = accountTypeMenu, onExpand = { accountTypeMenu = it }) {
+            listOf("Trade account", "Demo account").forEach { opt ->
+                DropdownMenuItem(text = { Text(opt) }, onClick = { accountType = opt; accountTypeMenu = false })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Account name (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors(),
+            shape = RoundedCornerShape(12.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = server,
+            onValueChange = { server = it },
+            label = { Text("Server — e.g. Broker-Live") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors(),
+            shape = RoundedCornerShape(12.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = login,
+            onValueChange = { login = it },
+            label = { Text("Login") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors(),
+            shape = RoundedCornerShape(12.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Password") },
+            singleLine = true,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { IconButton(onClick = { showPassword = !showPassword }) { Icon(if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = null, tint = UmtColors.TextMuted) } },
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors(),
+            shape = RoundedCornerShape(12.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Save password", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Checkbox(
+                checked = savePassword,
+                onCheckedChange = { savePassword = it },
+                colors = CheckboxDefaults.colors(checkedColor = UmtColors.Info, uncheckedColor = UmtColors.TextMuted),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                vm.login(
+                    name = name.ifBlank { server },
+                    broker = name.ifBlank { "Manual" },
+                    login = login,
+                    password = password,
+                    server = server,
+                    accountType = if (accountType == "Demo account") "demo" else "real",
+                    savePassword = savePassword,
+                )
+            },
+            enabled = login.isNotBlank() && password.isNotBlank() && server.isNotBlank() && !vm.busy.value,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = UmtColors.Info, contentColor = Color.White),
+        ) {
+            Text(if (vm.busy.value) "CONNECTING…" else "LOGIN", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 

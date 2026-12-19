@@ -14,24 +14,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.NavType
-import androidx.navigation.navArgument
-import androidx.navigation.compose.rememberNavController
 import com.universalmt5.app.data.model.UserOut
 import com.universalmt5.app.data.remote.SessionEvent
 import com.universalmt5.app.di.AppContainer
-import com.universalmt5.app.ui.accounts.AccountFormScreen
-import com.universalmt5.app.ui.connect.BrokerLoginScreen
-import com.universalmt5.app.ui.connect.FindBrokerScreen
 import com.universalmt5.app.ui.navigation.MainNavHost
 import com.universalmt5.app.ui.theme.UmtColors
 
 /**
  * Local-first root. There is no sign-in screen and no cloud login: the app opens straight to the
- * dashboard when a trading account is stored on-device, or to an MT5-style "connect account" form on
- * first run. Authentication to the backend happens quietly with the on-device pairing secret.
+ * MT5 terminal. With no connected account it runs on the built-in market simulator (demo);
+ * connecting a real MT5 account is optional and available from the "Connect to MT5" screen.
+ * Authentication to the backend happens quietly with the on-device pairing secret.
  */
 @Composable
 fun UniversalMt5Root(container: AppContainer, user: UserOut?) {
@@ -65,37 +58,8 @@ fun UniversalMt5Root(container: AppContainer, user: UserOut?) {
             restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = UmtColors.Brand, strokeWidth = 2.5.dp)
             }
-            // Terminal UI mode: always show the terminal. With no connected account it runs on the
-            // built-in market simulator (demo) — login/connect is optional and reachable from Accounts.
             else -> MainNavHost(container, user ?: demoUser())
         }
-    }
-}
-
-private fun com.universalmt5.app.data.local.LocalAccount.toUserShim(): UserOut = UserOut(
-    id = accountId,
-    display_name = name,
-    email = "MT5 $accountLogin @ $server",
-    active_account_id = accountId,
-)
-
-/**
- * First-run: the MT5-style connect flow — find a broker in the registry, then log in on the broker
- * login screen (or enter a broker manually). Credentials are stored on-device; no cloud account.
- */
-@Composable
-private fun FirstRunConnect(container: AppContainer) {
-    val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = com.universalmt5.app.ui.navigation.Routes.FIND_BROKER) {
-        composable(com.universalmt5.app.ui.navigation.Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
-        composable(
-            com.universalmt5.app.ui.navigation.Routes.BROKER_LOGIN,
-            arguments = listOf(navArgument("brokerId") { type = NavType.StringType }),
-        ) { entry -> BrokerLoginScreen(container, nav, entry.arguments?.getString("brokerId").orEmpty()) }
-        composable(
-            com.universalmt5.app.ui.navigation.Routes.ACCOUNT_FORM,
-            arguments = listOf(navArgument("editId") { type = NavType.StringType; nullable = true; defaultValue = null }),
-        ) { AccountFormScreen(container, nav, editId = it.arguments?.getString("editId")) }
     }
 }
 

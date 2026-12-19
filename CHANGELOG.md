@@ -4,6 +4,23 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+### Added
+- **Fast scalp behaviour (matches dedicated gold-bot panels).** Configurable hold time (`max_hold_seconds`,
+  default 5 min) auto-closes positions after the scalp window — the TIME LEFT tile counts down to the
+  oldest position's auto-close. OPEN NOW now reflects the real account continuously. Default
+  timeframe is M1 gold scalping.
+- **Manual broker login.** "Can't find your broker?" now opens a manual MT5 login — type server,
+  login and password exactly as in the terminal (no broker-registry entry needed).
+
+### Changed
+- **Trade view now shows the full MT5 account state** exactly like the MT5 terminal: floating result
+  on top, then Balance / Equity / Margin / Free Margin / Margin Level (%).
+- **The app is trimmed to what matters.** Removed the AI Assistant, Algo Trading/strategies,
+  Dashboard, Risk and account-management screens, the placeholder drawer items and their API
+  plumbing. What remains: the MT5 terminal (Quotes, Charts, Trade, History, Messages), Connect to
+  MT5, the Trading Bot, and Settings.
+- Removed the paid MetaApi code entirely — the app is completely free end to end.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added

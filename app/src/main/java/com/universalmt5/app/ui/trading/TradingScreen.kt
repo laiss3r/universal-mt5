@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,6 +68,8 @@ import com.universalmt5.app.ui.components.StatusBadge
 import com.universalmt5.app.ui.components.Tone
 import com.universalmt5.app.ui.components.UmtCard
 import com.universalmt5.app.ui.components.UmtTextField
+import com.universalmt5.app.ui.components.color
+import com.universalmt5.app.ui.components.pnlTone
 import com.universalmt5.app.ui.navigation.Routes
 import com.universalmt5.app.ui.theme.UmtColors
 
@@ -197,7 +200,14 @@ fun TradingScreen(container: AppContainer, user: UserOut, nav: NavController) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BalanceHeader(balance = balance, equity = equity, currency = "USD")
+        val account = accounts.firstOrNull()
+        BalanceHeader(
+            balance = account?.balance ?: balance,
+            equity = account?.equity ?: equity,
+            margin = account?.margin ?: 0.0,
+            freeMargin = account?.free_margin ?: (account?.equity ?: equity),
+            currency = account?.currency ?: "USD",
+        )
         TabRow(
             selectedTabIndex = tab,
             containerColor = UmtColors.Background,
@@ -345,21 +355,30 @@ private fun HistoryPreview(nav: NavController) {
 private fun Modifier.tabIndicatorOffset(tab: androidx.compose.material3.TabPosition): Modifier = this
 
 @Composable
-private fun BalanceHeader(balance: Double, equity: Double, currency: String) {
+private fun BalanceHeader(balance: Double, equity: Double, margin: Double, freeMargin: Double, currency: String) {
+    // The MT5 account state exactly as the Trade view shows it: floating result on top, then
+    // Balance / Equity / Margin / Free Margin / Margin Level (%).
+    val floating = equity - balance
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Balance:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(Formatters.money(balance, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Equity:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(Formatters.money(equity, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Free margin:", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(Formatters.money(equity, currency), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
+        Text(
+            Formatters.money(floating, currency, signed = true),
+            style = MaterialTheme.typography.titleLarge,
+            color = pnlTone(floating).color(),
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(10.dp))
+        AccountLine("Balance:", Formatters.money(balance, currency))
+        AccountLine("Equity:", Formatters.money(equity, currency))
+        AccountLine("Margin:", Formatters.money(margin, currency))
+        AccountLine("Free Margin:", Formatters.money(freeMargin, currency))
+        AccountLine("Margin Level (%):", if (margin > 0) Formatters.percent(equity / margin * 100.0) else "—")
+    }
+}
+
+@Composable
+private fun AccountLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }

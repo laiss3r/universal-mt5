@@ -8,10 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
 
 /**
- * A market/account feed that drives the terminal. Two implementations:
- *  - [com.universalmt5.app.data.demo.DemoMarketService] — a self-contained simulator (no broker).
- *  - [com.universalmt5.app.data.remote.metaapi.MetaApiFeed] — a live MT5 broker via MetaApi.
- * The terminal screens are written against this interface so either source works.
+ * The terminal's built-in market feed, used only when no MT5 account is connected (demo mode).
+ * Live data — real quotes, positions and balances — arrives from the user's own MT5 terminal
+ * through the backend + Expert Advisor bridge, and is rendered from the account APIs directly.
  */
 interface MarketFeed {
     val symbols: StateFlow<List<SymbolOut>>
@@ -29,7 +28,7 @@ interface MarketFeed {
     fun modifyPosition(ticket: Long, sl: Double?, tp: Double?): Boolean
     fun dayPnl(): Double
 
-    /** Human label for the connection shown in the UI (e.g. "Demo — simulated" / "MetaApi — live"). */
+    /** Human label for the connection shown in the UI (e.g. "Demo — simulated"). */
     val label: String
     val isSimulated: Boolean
 }

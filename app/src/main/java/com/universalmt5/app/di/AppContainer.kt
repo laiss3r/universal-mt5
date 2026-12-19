@@ -8,20 +8,14 @@ import com.universalmt5.app.data.remote.LiveUpdatesSocket
 import com.universalmt5.app.data.MarketFeed
 import com.universalmt5.app.data.demo.DemoMarketService
 import com.universalmt5.app.data.remote.NetworkModule
-import com.universalmt5.app.data.remote.metaapi.MetaApiFeed
-import com.universalmt5.app.data.remote.metaapi.MetaApiService
 import com.universalmt5.app.data.repo.AccountRepository
-import com.universalmt5.app.data.repo.AiRepository
-import com.universalmt5.app.data.repo.DashboardRepository
 import com.universalmt5.app.data.repo.MarketRepository
 import com.universalmt5.app.data.repo.RiskRepository
-import com.universalmt5.app.data.repo.StrategyRepository
 import com.universalmt5.app.data.repo.TradingRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /** Manual dependency graph. One instance per process, created in [com.universalmt5.app.UniversalMt5App]. */
 class AppContainer(context: Context) {
@@ -38,17 +32,15 @@ class AppContainer(context: Context) {
     val trading: TradingRepository = TradingRepository(network.tradingApi, db.positionDao(), db.dealDao())
     val market: MarketRepository = MarketRepository(network.marketApi)
     val risk: RiskRepository = RiskRepository(network.riskApi)
-    val strategies: StrategyRepository = StrategyRepository(network.strategyApi, db.strategyDao())
-    val ai: AiRepository = AiRepository(network.aiApi, db.analysisDao())
-    val dashboard: DashboardRepository = DashboardRepository(network.dashboardApi)
 
     val session get() = network.session
 
     /**
-     * The terminal's market feed. If a MetaApi connection is configured it connects to a live MT5
-     * broker; otherwise the built-in simulator runs the terminal (demo). Both expose [MarketFeed].
+     * The terminal's built-in market simulator (demo mode). Real account data — quotes, positions,
+     * balances — comes from the user's own MT5 terminal through the backend + EA bridge; the
+     * simulator only fills the terminal when no account is connected. There is no paid feed.
      */
-    val demo: MarketFeed = buildFeed()
+    val demo: MarketFeed = DemoMarketService(appScope)
 
     /** True when no live account is connected — the terminal runs on simulated data. */
     val demoMode: Boolean get() = session.activeAccount.value == null
@@ -56,7 +48,7 @@ class AppContainer(context: Context) {
 
     init {
         demo.startTicking()
-        if (demo is MetaApiFeed) log.info("terminal feed: MetaApi live broker") else log.info("terminal feed: built-in demo simulator")
+        log.info("terminal feed: built-in demo simulator (live data comes from the EA bridge)")
         appScope.launch {
             settings.baseUrl.collect { url ->
                 if (url != network.currentBaseUrl()) {
@@ -64,17 +56,6 @@ class AppContainer(context: Context) {
                     live.restart()
                 }
             }
-        }
-    }
-
-    private fun buildFeed(): MarketFeed {
-        val cfg = runBlocking { settings.metaApiConfig() }
-        val token = cfg.first
-        val accountId = cfg.second
-        return if (token.isNotBlank() && accountId.isNotBlank()) {
-            MetaApiFeed(appScope, MetaApiService(token, network.okHttp), accountId)
-        } else {
-            DemoMarketService(appScope)
         }
     }
 

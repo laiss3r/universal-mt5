@@ -14,13 +14,9 @@ private val Context.dataStore by preferencesDataStore(name = "umt_settings")
 class SettingsStore(private val context: Context) {
     private val baseUrlKey = stringPreferencesKey("base_url")
     private val displayNameKey = stringPreferencesKey("display_name")
-    private val metaTokenKey = stringPreferencesKey("metaapi_token")
-    private val metaAccountKey = stringPreferencesKey("metaapi_account")
 
     val baseUrl: Flow<String> = context.dataStore.data.map { it[baseUrlKey] ?: DEFAULT_BASE_URL }
     val displayName: Flow<String> = context.dataStore.data.map { it[displayNameKey] ?: "" }
-    val metaApiToken: Flow<String> = context.dataStore.data.map { it[metaTokenKey] ?: "" }
-    val metaApiAccount: Flow<String> = context.dataStore.data.map { it[metaAccountKey] ?: "" }
 
     suspend fun currentBaseUrl(): String = normalizeBaseUrl(baseUrl.first())
 
@@ -28,15 +24,6 @@ class SettingsStore(private val context: Context) {
         val normalized = normalizeBaseUrl(url)
         context.dataStore.edit { it[baseUrlKey] = normalized }
         return normalized
-    }
-
-    suspend fun metaApiConfig(): Pair<String, String> = metaApiToken.first() to metaApiAccount.first()
-
-    suspend fun setMetaApi(token: String, accountId: String) {
-        context.dataStore.edit {
-            it[metaTokenKey] = token.trim()
-            it[metaAccountKey] = accountId.trim()
-        }
     }
 
     suspend fun setDisplayName(name: String) {

@@ -148,7 +148,8 @@ fun BotScreen(container: AppContainer, nav: NavController) {
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "CHRIS1 · ${status?.symbol ?: "XAUUSD"} · ${status?.timeframe ?: "M5"}",
+                            "CHRIS1 · ${status?.symbol ?: "XAUUSD"} · ${status?.timeframe ?: "M1"}"
+                                + if ((config?.max_hold_seconds ?: 0.0) > 0) " · fast scalps" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

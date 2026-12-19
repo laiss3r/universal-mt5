@@ -2,23 +2,15 @@ package com.universalmt5.app.data.repo
 
 import com.universalmt5.app.data.local.AccountDao
 import com.universalmt5.app.data.local.AccountEntity
-import com.universalmt5.app.data.local.AnalysisDao
-import com.universalmt5.app.data.local.AnalysisEntity
 import com.universalmt5.app.data.local.DealDao
 import com.universalmt5.app.data.local.DealEntity
 import com.universalmt5.app.data.local.PositionDao
 import com.universalmt5.app.data.local.PositionEntity
-import com.universalmt5.app.data.local.StrategyDao
-import com.universalmt5.app.data.local.StrategyEntity
 import com.universalmt5.app.data.local.toEntity
 import com.universalmt5.app.data.model.AccountOut
-import com.universalmt5.app.data.model.AnalysisRequest
-import com.universalmt5.app.data.model.AnalysisResult
-import com.universalmt5.app.data.model.BacktestResult
 import com.universalmt5.app.data.model.CandleOut
 import com.universalmt5.app.data.model.ClosePositionRequest
 import com.universalmt5.app.data.model.CommandOut
-import com.universalmt5.app.data.model.DashboardSummary
 import com.universalmt5.app.data.model.DealOut
 import com.universalmt5.app.data.model.EaSessionOut
 import com.universalmt5.app.data.model.EmergencyStopRequest
@@ -28,19 +20,13 @@ import com.universalmt5.app.data.model.OrderRequest
 import com.universalmt5.app.data.model.PositionOut
 import com.universalmt5.app.data.model.RiskProfileOut
 import com.universalmt5.app.data.model.RiskStatus
-import com.universalmt5.app.data.model.StrategyCreateRequest
-import com.universalmt5.app.data.model.StrategyOut
-import com.universalmt5.app.data.model.StrategyTypeOut
 import com.universalmt5.app.data.model.SymbolInfoOut
 import com.universalmt5.app.data.model.SymbolOut
 import com.universalmt5.app.data.remote.AppJson
 import com.universalmt5.app.data.remote.api.AccountApi
-import com.universalmt5.app.data.remote.api.AiApi
 import com.universalmt5.app.data.remote.api.ApiException as ApiFailure
-import com.universalmt5.app.data.remote.api.DashboardApi
 import com.universalmt5.app.data.remote.api.MarketApi
 import com.universalmt5.app.data.remote.api.RiskApi
-import com.universalmt5.app.data.remote.api.StrategyApi
 import com.universalmt5.app.data.remote.api.TradingApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,64 +145,6 @@ class RiskRepository(private val api: RiskApi) {
     suspend fun status(accountId: String): RiskStatus = apiCall { api.status(accountId) }
     suspend fun resume(accountId: String) = apiCall { api.resume(accountId) }
     suspend fun invalidate(accountId: String? = null) = mutex.withLock { if (accountId == null) profiles.clear() else profiles.remove(accountId) }
-}
-
-class StrategyRepository(private val api: StrategyApi, private val dao: StrategyDao) {
-    val strategies: Flow<List<StrategyOut>> = dao.observeAll().map { list -> list.map { it.toModel() } }
-
-    private val _types = MutableStateFlow<List<StrategyTypeOut>>(emptyList())
-    val types: StateFlow<List<StrategyTypeOut>> = _types.asStateFlow()
-
-    private fun StrategyEntity.toModel() = StrategyOut(
-        id = id, account_id = accountId, name = name, strategy_type = strategyType, timeframe = timeframe,
-        symbols = symbolsJson.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-        params = runCatching { AppJson.parseToJsonElement(paramsJson) as JsonObject }.getOrDefault(JsonObject(emptyMap())),
-        mode = mode, is_active = isActive,
-        last_signal = lastSignalJson?.let { runCatching { AppJson.parseToJsonElement(it) as JsonObject }.getOrNull() },
-        last_signal_bar = lastSignalBar, last_evaluated_at = lastEvaluatedAt,
-        stats = statsJson?.let { runCatching { AppJson.parseToJsonElement(it) as JsonObject }.getOrNull() },
-        created_at = createdAt, updated_at = updatedAt,
-    )
-
-    suspend fun refreshTypes() { _types.value = apiCall { api.types() } }
-    suspend fun refresh() {
-        val remote = apiCall { api.list() }
-        dao.upsertAll(remote.map { it.toEntity() })
-        dao.deleteNotIn(remote.map { it.id })
-    }
-    suspend fun get(id: String): StrategyOut = apiCall { api.get(id) }
-    suspend fun create(body: StrategyCreateRequest): StrategyOut = apiCall { api.create(body) }.also { refresh() }
-    suspend fun update(id: String, body: JsonObject): StrategyOut = apiCall { api.update(id, body) }.also { refresh() }
-    suspend fun delete(id: String) = apiCall { api.delete(id) }.also { refresh() }
-    suspend fun activate(id: String): StrategyOut = apiCall { api.activate(id) }.also { refresh() }
-    suspend fun deactivate(id: String): StrategyOut = apiCall { api.deactivate(id) }.also { refresh() }
-    suspend fun backtest(id: String, symbol: String? = null): BacktestResult = apiCall { api.backtest(id, symbol) }
-    suspend fun clearCache() = dao.clear()
-}
-
-class AiRepository(private val api: AiApi, private val dao: AnalysisDao) {
-    val history: Flow<List<Pair<AnalysisEntity, AnalysisResult?>>> = dao.observeRecent().map { list ->
-        list.map { it to runCatching { AppJson.decodeFromString(AnalysisResult.serializer(), it.resultJson) }.getOrNull() }
-    }
-
-    suspend fun analyze(request: AnalysisRequest): AnalysisResult {
-        val result = apiCall { api.analyze(request) }
-        dao.insert(
-            AnalysisEntity(
-                id = "${request.symbol}-${System.nanoTime()}",
-                accountId = request.account_id, symbol = result.symbol, timeframe = result.timeframe, question = request.question,
-                provider = result.provider, model = result.model, resultJson = AppJson.encodeToString(AnalysisResult.serializer(), result),
-                createdAt = result.generated_at,
-            ),
-        )
-        return result
-    }
-
-    suspend fun clearCache() = dao.clear()
-}
-
-class DashboardRepository(private val api: DashboardApi) {
-    suspend fun load(accountId: String?): DashboardSummary = apiCall { api.dashboard(accountId) }
 }
 
 /** Convenience so ViewModels can surface "not connected" without special-casing. */

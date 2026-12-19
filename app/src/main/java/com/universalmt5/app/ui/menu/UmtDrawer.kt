@@ -19,11 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,16 +40,14 @@ import com.universalmt5.app.ui.navigation.Routes
 import com.universalmt5.app.ui.theme.UmtColors
 
 /**
- * MT5-style navigation drawer: account header (name, login/server, demo ribbon) plus the familiar
- * MT5 menu (Trade, News, Mailbox, Journal, Settings, …). Items map onto real screens where the app
- * has them and open a short note where the MT5 service is out of scope for this build.
+ * MT5-style navigation drawer: account header (name, broker, demo ribbon) plus a short menu of the
+ * screens that actually exist — connect, trade, journal, the trading bot and settings.
  */
 @Composable
 fun UmtDrawer(
     user: UserOut,
     isDemo: Boolean,
     onNavigate: (String) -> Unit,
-    onNote: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     ModalDrawerSheet(
@@ -63,15 +59,9 @@ fun UmtDrawer(
             Spacer(Modifier.height(8.dp))
             MenuItem(Icons.Filled.Link, "Connect to MT5") { onNavigate(Routes.CONNECT); onClose() }
             MenuItem(Icons.AutoMirrored.Filled.ShowChart, "Trade") { onNavigate(Routes.TRADE); onClose() }
-            MenuItem(Icons.Filled.Newspaper, "News") { onNote("News feeds are not part of this build."); onClose() }
-            MenuItem(Icons.Filled.AccountBalanceWallet, "Mailbox") { onNote("Mailbox is not part of this build."); onClose() }
-            MenuItem(Icons.Filled.Info, "Journal") { onNavigate(Routes.HISTORY); onClose() }
-            MenuItem(Icons.Filled.Settings, "Settings") { onNavigate(Routes.SETTINGS); onClose() }
-            MenuItem(Icons.Filled.Info, "Economic calendar") { onNote("The economic calendar is not part of this build."); onClose() }
-            MenuItem(Icons.Filled.AccountBalanceWallet, "Traders Community") { onNote("Traders Community is not part of this build."); onClose() }
+            MenuItem(Icons.Filled.History, "Journal") { onNavigate(Routes.HISTORY); onClose() }
             MenuItem(Icons.AutoMirrored.Filled.ShowChart, "Trading Bot") { onNavigate(Routes.BOT); onClose() }
-            MenuItem(Icons.Filled.Info, "User guide") { onNavigate(Routes.SETTINGS); onClose() }
-            MenuItem(Icons.Filled.Info, "About") { onNavigate(Routes.SETTINGS); onClose() }
+            MenuItem(Icons.Filled.Settings, "Settings") { onNavigate(Routes.SETTINGS); onClose() }
             Spacer(Modifier.height(24.dp))
         }
     }

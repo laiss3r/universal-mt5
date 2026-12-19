@@ -6,13 +6,10 @@ import com.universalmt5.app.data.local.LocalAccountStore
 import com.universalmt5.app.data.local.SettingsStore
 import com.universalmt5.app.data.local.SecureLocalAccountStore
 import com.universalmt5.app.data.remote.api.AccountApi
-import com.universalmt5.app.data.remote.api.AiApi
 import com.universalmt5.app.data.remote.api.AuthApi
 import com.universalmt5.app.data.remote.api.BotApi
-import com.universalmt5.app.data.remote.api.DashboardApi
 import com.universalmt5.app.data.remote.api.MarketApi
 import com.universalmt5.app.data.remote.api.RiskApi
-import com.universalmt5.app.data.remote.api.StrategyApi
 import com.universalmt5.app.data.remote.api.TradingApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -66,9 +63,6 @@ class NetworkModule(
     val tradingApi: TradingApi = retrofit.create(TradingApi::class.java)
     val marketApi: MarketApi = retrofit.create(MarketApi::class.java)
     val riskApi: RiskApi = retrofit.create(RiskApi::class.java)
-    val strategyApi: StrategyApi = retrofit.create(StrategyApi::class.java)
-    val aiApi: AiApi = retrofit.create(AiApi::class.java)
-    val dashboardApi: DashboardApi = retrofit.create(DashboardApi::class.java)
     val botApi: BotApi = retrofit.create(BotApi::class.java)
 
     val session = SessionManager(accountStore, { authApi }).also { provider.inner = it }

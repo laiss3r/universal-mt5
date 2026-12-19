@@ -139,57 +139,6 @@ interface RiskApi {
     suspend fun resume(@Path("accountId") accountId: String): MessageOut
 }
 
-interface StrategyApi {
-    @GET("strategies/types")
-    suspend fun types(): List<StrategyTypeOut>
-
-    @GET("strategies")
-    suspend fun list(): List<StrategyOut>
-
-    @POST("strategies")
-    suspend fun create(@Body body: StrategyCreateRequest): StrategyOut
-
-    @GET("strategies/{id}")
-    suspend fun get(@Path("id") id: String): StrategyOut
-
-    @PATCH("strategies/{id}")
-    suspend fun update(@Path("id") id: String, @Body body: JsonObject): StrategyOut
-
-    @DELETE("strategies/{id}")
-    suspend fun delete(@Path("id") id: String): MessageOut
-
-    @POST("strategies/{id}/activate")
-    suspend fun activate(@Path("id") id: String): StrategyOut
-
-    @POST("strategies/{id}/deactivate")
-    suspend fun deactivate(@Path("id") id: String): StrategyOut
-
-    @POST("strategies/{id}/backtest")
-    suspend fun backtest(@Path("id") id: String, @Query("symbol") symbol: String? = null, @Query("bars") bars: Int = 1000): BacktestResult
-
-    @POST("strategies/{id}/evaluate")
-    suspend fun evaluate(@Path("id") id: String): JsonElement
-}
-
-interface AiApi {
-    @GET("ai/config")
-    suspend fun config(): JsonObject
-
-    @POST("ai/analyze")
-    suspend fun analyze(@Body body: AnalysisRequest): AnalysisResult
-
-    @GET("ai/analyses")
-    suspend fun analyses(@Query("limit") limit: Int = 20): List<AiAnalysisOut>
-}
-
-interface DashboardApi {
-    @GET("dashboard")
-    suspend fun dashboard(@Query("account_id") accountId: String? = null): DashboardSummary
-
-    @GET("audit/logs")
-    suspend fun auditLogs(@Query("limit") limit: Int = 50): JsonElement
-}
-
 /** A failed call: HTTP status, parsed API error body (when present) and a user-facing message. */
 class ApiException(
     val statusCode: Int,

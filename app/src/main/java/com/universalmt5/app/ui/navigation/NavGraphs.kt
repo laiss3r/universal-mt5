@@ -45,24 +45,15 @@ import androidx.navigation.navArgument
 import com.universalmt5.app.R
 import com.universalmt5.app.data.model.UserOut
 import com.universalmt5.app.di.AppContainer
-import com.universalmt5.app.ui.accounts.AccountDetailScreen
-import com.universalmt5.app.ui.accounts.AccountFormScreen
-import com.universalmt5.app.ui.accounts.AccountsScreen
-import com.universalmt5.app.ui.ai.AiScreen
 import com.universalmt5.app.ui.bot.BotScreen
 import com.universalmt5.app.ui.chart.ChartScreen
 import com.universalmt5.app.ui.connect.BrokerLoginScreen
 import com.universalmt5.app.ui.connect.ConnectMt5Screen
 import com.universalmt5.app.ui.connect.FindBrokerScreen
-import com.universalmt5.app.ui.dashboard.DashboardScreen
 import com.universalmt5.app.ui.menu.UmtDrawer
 import com.universalmt5.app.ui.messages.MessagesScreen
 import com.universalmt5.app.ui.quotes.QuotesScreen
-import com.universalmt5.app.ui.risk.RiskScreen
 import com.universalmt5.app.ui.settings.SettingsScreen
-import com.universalmt5.app.ui.strategies.StrategyDetailScreen
-import com.universalmt5.app.ui.strategies.StrategyFormScreen
-import com.universalmt5.app.ui.strategies.StrategiesScreen
 import com.universalmt5.app.ui.theme.UmtColors
 import com.universalmt5.app.ui.trading.HistoryScreen
 import com.universalmt5.app.ui.trading.TradingScreen
@@ -87,7 +78,6 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
-    var note by remember { mutableStateOf<String?>(null) }
     val isSimulated = container.demo.isSimulated
 
     ModalNavigationDrawer(
@@ -97,7 +87,6 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                 user = user,
                 isDemo = isSimulated,
                 onNavigate = { route -> nav.navigate(route) },
-                onNote = { msg -> note = msg },
                 onClose = { scope.launch { drawerState.close() } },
             )
         },
@@ -143,39 +132,6 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                 composable(Routes.TRADE) { TradingScreen(container, user, nav) }
                 composable(Routes.HISTORY) { HistoryScreen(container, nav) }
                 composable(Routes.MESSAGES) { MessagesScreen() }
-
-                // Drawer destinations
-                composable(Routes.DASHBOARD) { DashboardScreen(container, user, nav) }
-                composable(Routes.ACCOUNTS) { AccountsScreen(container, nav) }
-                composable(Routes.ACCOUNT_DETAIL, arguments = listOf(navArgument("accountId") { type = NavType.StringType })) { entry ->
-                    AccountDetailScreen(container, nav, entry.arguments?.getString("accountId").orEmpty())
-                }
-                composable(
-                    Routes.ACCOUNT_FORM,
-                    arguments = listOf(navArgument("editId") { type = NavType.StringType; nullable = true; defaultValue = null }),
-                ) { entry -> AccountFormScreen(container, nav, editId = entry.arguments?.getString("editId")) }
-                composable(Routes.RISK, arguments = listOf(navArgument("accountId") { type = NavType.StringType })) { entry ->
-                    RiskScreen(container, nav, entry.arguments?.getString("accountId").orEmpty())
-                }
-                composable(Routes.STRATEGIES) { StrategiesScreen(container, nav) }
-                composable(
-                    Routes.STRATEGY_FORM,
-                    arguments = listOf(
-                        navArgument("strategyId") { type = NavType.StringType; nullable = true; defaultValue = null },
-                        navArgument("accountId") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    ),
-                ) { entry ->
-                    StrategyFormScreen(
-                        container,
-                        nav,
-                        strategyId = entry.arguments?.getString("strategyId")?.takeIf { it.isNotBlank() },
-                        accountId = entry.arguments?.getString("accountId")?.takeIf { it.isNotBlank() },
-                    )
-                }
-                composable(Routes.STRATEGY_DETAIL, arguments = listOf(navArgument("strategyId") { type = NavType.StringType })) { entry ->
-                    StrategyDetailScreen(container, nav, entry.arguments?.getString("strategyId").orEmpty())
-                }
-                composable(Routes.AI) { AiScreen(container, user, nav) }
                 composable(Routes.BOT) { BotScreen(container, nav) }
                 composable(Routes.SETTINGS) { SettingsScreen(container, user, nav) }
                 composable(Routes.FIND_BROKER) { FindBrokerScreen(container, nav) }
@@ -185,16 +141,6 @@ fun MainNavHost(container: AppContainer, user: UserOut) {
                 }
             }
         }
-    }
-
-    note?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { note = null },
-            title = { Text("Not in this build") },
-            text = { Text(msg) },
-            confirmButton = { TextButton(onClick = { note = null }) { Text("OK") } },
-            containerColor = UmtColors.SurfaceHigh,
-        )
     }
 }
 
@@ -220,11 +166,7 @@ private fun titleFor(route: String?): String = when (route) {
     Routes.TRADE -> "Trade"
     Routes.HISTORY -> "History"
     Routes.MESSAGES -> "Messages"
-    Routes.DASHBOARD -> "Dashboard"
-    Routes.ACCOUNTS, Routes.ACCOUNT_DETAIL, Routes.ACCOUNT_FORM -> "Accounts"
-    Routes.STRATEGIES, Routes.STRATEGY_FORM, Routes.STRATEGY_DETAIL -> "Algo Trading"
-    Routes.AI -> "AI Assistant"
-    Routes.RISK -> "Risk"
+    Routes.BOT -> "Trading Bot"
     Routes.SETTINGS -> "Settings"
     Routes.CONNECT, Routes.FIND_BROKER, Routes.BROKER_LOGIN -> "Connect to MT5"
     else -> "Universal MT5"

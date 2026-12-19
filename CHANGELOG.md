@@ -4,6 +4,8 @@ All notable changes to Universal MT5 are documented here. Versions follow semant
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-19
+
 ### Added
 - **Fast scalp behaviour (matches dedicated gold-bot panels).** Configurable hold time (`max_hold_seconds`,
   default 5 min) auto-closes positions after the scalp window — the TIME LEFT tile counts down to the
